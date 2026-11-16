@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f4ee">
+  <title>BBM Studio · 双语翻译工作台</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到工作台</a>
+  <aside class="sidebar">
+    <a class="brand" href="/" aria-label="BBM Studio 首页"><span class="brand-icon" aria-hidden="true">b<span>b</span></span><span>BBM<span class="brand-studio">STUDIO</span></span></a>
+    <div class="sidebar-label">你的翻译空间</div>
+    <a class="nav-item active" href="#main"><span aria-hidden="true">▤</span> 翻译工作台 <span id="task-count" class="nav-count">0</span></a>
+    <a class="nav-item" href="/sample.md" download><span aria-hidden="true">↓</span> 下载示例文档</a>
+    <div class="sidebar-note"><span class="book-art" aria-hidden="true">A<span>译</span></span><p>保留原文的细节，<br>添上熟悉的语言。</p><small>EPUB · TXT · Markdown · SRT</small></div>
+    <div class="sidebar-bottom"><span class="local-dot"></span><span>在你的电脑上运行</span><button id="shutdown" class="text-button" type="button">退出</button></div>
+  </aside>
+  <main id="main">
+    <header class="page-header"><div><div class="eyebrow">YOUR LOCAL TRANSLATION DESK</div><h1>翻译工作台<span class="title-dot">.</span></h1><p>从一本书、一篇文章，到一段对白。</p></div><div class="privacy-chip"><span class="local-dot"></span> 本地管理 · 自选模型</div></header>
+    <div id="notice" class="notice" role="status" hidden></div>
+    <div class="workspace">
+      <section class="composer panel" aria-labelledby="new-title">
+        <div class="panel-heading"><h2 id="new-title">新建翻译</h2><span class="small-label">从这里开始</span></div>
+        <form id="translation-form">
+          <fieldset><legend><span class="step">01</span> 选择文件</legend>
+            <label class="dropzone" id="dropzone"><input id="file" type="file" accept=".epub,.txt,.md,.markdown,.srt" aria-label="选择要翻译的文件"><span class="file-icon" aria-hidden="true">↥</span><strong id="file-title">把文件拖到这里</strong><span id="file-description">或点击选择文件</span><small>EPUB、TXT、Markdown、SRT · 最大 80 MB</small></label>
+          </fieldset>
+          <fieldset><legend><span class="step">02</span> 翻译来源</legend>
+            <label for="source">使用哪种方式</label>
+            <select id="source"><option value="codex">本地 Codex</option><option value="agy">本地 agy / Antigravity</option><option value="api">API 提供商</option></select>
+            <div id="local-fields"><label for="binary">程序路径</label><input id="binary" type="text" value="codex" placeholder="codex 或程序的完整路径" spellcheck="false"><p class="field-note">复用该程序的登录状态，请先在对应应用中完成登录。</p></div>
+            <div id="api-fields" hidden>
+              <label for="preset">提供商</label><select id="preset"></select>
+              <div class="two-fields"><div><label for="protocol">API 协议</label><select id="protocol"><option value="openai">OpenAI 兼容</option><option value="anthropic">Anthropic</option></select></div><div><label for="key">API 密钥</label><div class="password-field"><input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…"><button id="show-key" type="button" aria-label="显示 API 密钥">显示</button></div></div></div>
+              <label for="base-url">API 地址</label><input id="base-url" type="url" spellcheck="false" placeholder="https://api.example.com/v1"><p class="field-note">密钥仅本次使用，退出程序后清除。</p>
+            </div>
+            <label for="model">模型 <span id="model-hint" class="optional">可选，留空使用程序默认值</span></label><input id="model" type="text" spellcheck="false" placeholder="输入模型 ID">
+            <div class="connection-row"><button id="test-connection" type="button" class="button small secondary">检测连接</button><span id="connection-status" role="status">会发送一条简短请求，消耗少量额度</span></div>
+          </fieldset>
+          <fieldset><legend><span class="step">03</span> 翻译偏好</legend>
+            <div class="two-fields"><div><label for="language">目标语言</label><select id="language"><option>简体中文</option><option>繁體中文</option><option>English</option><option>日本語</option><option>한국어</option><option>Français</option><option>Deutsch</option><option>Español</option><option value="custom">其他语言…</option></select></div><div><label for="output-mode">输出方式</label><select id="output-mode"><option value="bilingual">原文 + 译文</option><option value="translation">仅译文</option></select></div></div>
+            <input id="custom-language" type="text" placeholder="输入目标语言名称或语言代码" aria-label="自定义目标语言" hidden>
+            <details class="advanced"><summary>高级设置 <span>上下文、术语与风格</span></summary><div class="advanced-content">
+              <label class="check-row"><input id="classify" type="checkbox" checked><span>自动识别 EPUB 正文<small>识别出版信息与机械性内容，分类会使用模型额度。</small></span></label>
+              <label class="check-row"><input id="context" type="checkbox" checked><span>在请求中附带前文<small>帮助统一用词；本地程序也会保留自身会话。</small></span></label>
+              <label for="glossary">术语表 <span class="optional">可选</span></label><textarea id="glossary" rows="3" placeholder="每行一条，例如：&#10;machine learning = 机器学习"></textarea>
+              <label for="prompt">翻译风格 <span class="optional">可选</span></label><textarea id="prompt" rows="3" placeholder="例如：语言自然流畅，保留作者的幽默感。"></textarea>
+            </div></details>
+          </fieldset>
+          <div class="submit-actions"><button class="button secondary" id="trial" type="submit" value="trial">先试译 5 个片段</button><button class="button primary" id="translate" type="submit" value="full">开始翻译 <span aria-hidden="true">↗</span></button></div>
+          <p class="submit-note">书籍由本机处理；待译正文会发送给你选择的模型服务。</p>
+        </form>
+      </section>
+      <section class="tasks-area" aria-labelledby="tasks-title"><div class="tasks-heading"><h2 id="tasks-title">翻译任务 <span id="task-total">0</span></h2><span id="queue-note">一次专注一个任务</span></div>
+        <div id="tasks" aria-live="polite"></div>
+        <div id="empty-state" class="empty-state"><div class="empty-illustration" aria-hidden="true"><div class="paper paper-back"></div><div class="paper paper-front"><span>Aa</span><i></i><i></i><i></i></div><span class="translation-stamp">译</span></div><h3>下一本双语读物，从这里开始</h3><p>在左侧选择文件和翻译来源。<br>进度、译文预览与完成的文件会显示在这里。</p><span class="empty-caption">留住原文，读得更近。</span></div>
+        <div class="task-help"><span aria-hidden="true">↺</span><p><strong>随时停下，接着翻译。</strong><br>已完成的片段保存在本机，关闭网页不会中断翻译。</p></div>
+      </section>
+    </div>
+    <footer>BBM Studio <span>让阅读少一道语言的距离</span><span id="version">v0.1.0</span></footer>
+  </main>
+  <dialog id="confirm-dialog"><form method="dialog"><h2 id="confirm-title">确认操作</h2><p id="confirm-message"></p><div class="dialog-actions"><button value="cancel" class="button secondary">取消</button><button value="confirm" class="button primary">确定</button></div></form></dialog>
+</body>
+</html>

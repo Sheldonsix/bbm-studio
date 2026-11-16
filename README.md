@@ -1,0 +1,88 @@
+# BBM Studio
+
+本地运行的双语翻译工作台。后端为 Node.js + TypeScript + Fastify，界面无需访问 CDN，也不依赖 Python。
+
+支持 EPUB、UTF-8 TXT、Markdown（`.md` / `.markdown`）、SRT 字幕。不包含 PDF、OCR、ASS、VTT 或 MDX 编译功能。
+
+## 普通用户
+
+使用为当前操作系统生成的分发目录，双击启动文件。程序自动打开 `http://127.0.0.1:3268`，无需安装 Node.js / Python。
+
+1. 选择文件。
+2. 选择本地 Codex、agy / Antigravity，或 API 提供商。
+3. 本地程序可填命令名或完整路径，需已安装并登录；API 填地址、密钥和模型 ID。检测连接会发送一条短请求，消耗少量额度。
+4. 选择目标语言与双语 / 仅译文。建议先试译 5 个片段；满意后点任务上的「继续翻译全书」，试译内容会直接复用。
+5. 在任务卡片查看进度、预览和下载结果。关闭网页不停止后台翻译；左下角「退出」会停止并保留进度。
+
+API 预设包括 OpenAI、Anthropic、DeepSeek、OpenRouter、硅基流动、Gemini / 通义千问兼容接口、Ollama，以及自定义地址。模型由用户填写，不假定所有提供商支持同名模型。
+
+API 密钥仅在当前页面和任务进程的内存中使用，不保存到配置或任务库。重启后继续 API 任务时需重新填写密钥。其他设置保存在本机。书籍由本机解析，待译正文和可选的前文上下文会发送到所选服务。
+
+## 开发
+
+要求 Node.js 24 或更新的受支持版本。
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+开发时运行 `npm run dev`。`BBM_NO_OPEN=1` 或 `--no-open` 禁止自动打开浏览器；`BBM_PORT` 修改默认端口。
+
+```sh
+npm run check
+npm test
+npm run test:ui
+```
+
+浏览器测试首次需运行 `npx playwright install chromium`。所有自动测试使用本机模拟提供商，不调用付费模型。
+
+## 构建分发目录
+
+```sh
+npm run package
+```
+
+生成于 `release/`，包含当前操作系统 / 架构的 Node.js、生产依赖、网页和启动器。普通用户无需先安装运行时。构建时会运行 `npm ci --omit=dev --ignore-scripts`，因此需能访问 npm，或已有完整缓存。
+
+分别在 Windows、macOS、Linux 上构建与验证。程序使用本机默认浏览器，不捆绑 Chromium。macOS 应用签名与公证、Windows 签名不包含在此脚本中。
+
+Linux 直接执行 `.sh` 启动器可在移动分发目录后继续使用。`.desktop` 快捷方式包含构建时的绝对路径；移动目录后应调整快捷方式，或直接运行 `.sh`。桌面环境可能要求将启动器标记为可信。
+
+## 数据与恢复
+
+默认任务目录：
+
+- Linux：`$XDG_DATA_HOME/bbm-studio`，通常为 `~/.local/share/bbm-studio`。
+- macOS：`~/Library/Application Support/BBM Studio`。
+- Windows：`%LOCALAPPDATA%/BBMStudio`。
+
+可用 `BBM_DATA_DIR` 指定其他目录。请勿同时启动多个实例使用同一个任务目录。默认固定端口可防止通常的重复启动。
+
+任务库使用 Node 内置 SQLite、WAL 和事务，每个成功批次保存译文。任务运行在独立子进程中，每次只运行一个，其他任务排队。停止、程序重启或失败后，已完成批次不会重译；中断时尚未保存的批次可能重新请求。Node 24 的 SQLite 可能打印实验性 API 提示。
+
+生成文件只写入任务目录，用户输入的原文件不会被修改。删除任务会删除它的上传副本、续译记录和成品。当前状态格式不导入 Python 版 `.temp.bin` 缓存。
+
+## 格式行为
+
+- **EPUB**：读取 manifest / spine，保留目录与资源，保护行内标签、链接、脚注引用、代码和图像，避免克隆重复 ID。按标签签名由模型判断正文与机械性内容；低于 50% 正文覆盖会停止，可关闭自动分类后新建任务。固定版式会提示检查排版。生成新书籍标识符时重新处理 IDPF / Adobe 字体混淆，拒绝 DRM。试译文件保留其他未翻译章节。目录标签保持原文。
+- **Markdown**：用 remark 语法树定位原文片段，保护代码、front matter、图片路径和链接目标，再按位置回填。原生 HTML 块保持原样。双语标题同行展示，表格单元格使用 `<br />`；列表和引用保留缩进。
+- **SRT**：翻译正文并保留序号、时间轴、换行和标签；双语内容放在同一条字幕中。
+- **TXT**：保留原文分隔和 UTF-8 BOM，按段落和长度分片。
+
+模型必须返回对应片段 ID 和完整格式标记。批次返回格式异常时拆为单片段重试；标记丢失或错序会停止，防止损坏文档。HTTP 429 / 暂时性服务错误会有限重试。
+
+## 本地程序与安全边界
+
+- Codex：使用 `app-server` 的 stdio JSON-RPC，初始化后禁用并验证工具、hooks、MCP 等能力，再建立只读、无需审批的临时会话。
+- agy：使用 ACP stdio，严格权限、沙箱、空 MCP 列表和独立临时工作目录。
+- 程序名称 / 路径通过独立参数调用，不拼接用户输入为 shell 命令。
+- Web 服务只监听 `127.0.0.1`，校验 Host、Origin、会话 Cookie 和请求令牌，不提供远程共享模式。
+- 限制上传大小、压缩包展开大小与条目数，拒绝资源越界路径。文档仅作为文本预览，不在界面执行书籍 HTML。
+
+这些接口依赖用户安装的 CLI 版本。程序更新或企业管理策略可能导致启动校验失败，此时会显示错误，不降级开放工具权限。
+
+## 来源
+
+基于 bilingual_book_maker 的翻译工作流重新实现，保留其 MIT 许可声明。详见 [NOTICE.md](NOTICE.md) 和 [LICENSE](LICENSE)。
