@@ -12,7 +12,7 @@ import { PRESETS, apiKey, providerConfig, runConfig } from './config.js';
 import { EXTENSIONS } from './formats.js';
 import { createTranslator, safeError } from './providers.js';
 
-const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
+const publicDir = fileURLToPath(new URL('../web-dist/', import.meta.url));
 export async function buildServer(options: { dataDir: string; onShutdown?: () => void }): Promise<ReturnType<typeof Fastify>> {
   const app = Fastify({ logger: false, bodyLimit: 100000, requestTimeout: 120000 });
   const store = new Store(options.dataDir);

@@ -10,7 +10,7 @@ const name = `bbm-studio-${platform}-${arch}`;
 const destination = path.join(root, 'release', `${name}-${stamp}`);
 const appRoot = platform === 'darwin' ? path.join(destination, 'BBM Studio.app', 'Contents', 'Resources', 'app') : destination;
 await mkdir(appRoot, { recursive: true });
-for (const file of ['dist', 'public', 'package.json', 'package-lock.json', 'README.md', 'LICENSE', 'NOTICE.md']) await cp(path.join(root, file), path.join(appRoot, file), { recursive: true });
+for (const file of ['dist', 'web-dist', 'package.json', 'package-lock.json', 'README.md', 'LICENSE', 'NOTICE.md']) await cp(path.join(root, file), path.join(appRoot, file), { recursive: true });
 await mkdir(path.join(appRoot, 'runtime'));
 await cp(process.execPath, path.join(appRoot, 'runtime', platform === 'win32' ? 'node.exe' : 'node'));
 const nodeLicense = path.resolve(process.execPath, '..', '..', 'LICENSE');

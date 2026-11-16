@@ -37,10 +37,40 @@ test('desktop workflow: configure API, trial, preview, download and continue who
     const downloadPromise = page.waitForEvent('download');
     await page.getByRole('button', { name: '下载译本 ↓：reading.txt' }).click();
     const download = await downloadPromise; expect(download.suggestedFilename()).toBe('reading_试译.txt');
+    await page.locator('.advanced summary').click();
+    await page.locator('#prompt').fill('尚未提交的风格草稿');
     await page.getByRole('button', { name: '继续翻译全书：reading.txt' }).click();
     await expect(page.locator('.status.completed')).toHaveCount(2, { timeout: 15000 });
+    await expect(page.locator('.preview[open]')).toHaveCount(1);
+    await expect(page.locator('#prompt')).toHaveValue('尚未提交的风格草稿');
     expect(errors).toEqual([]);
     expect(await page.evaluate(() => localStorage.length)).toBe(0);
+  } finally { await api.close(); }
+});
+
+test('React confirmation dialog cancels safely and deletes only after confirmation', async ({ page }) => {
+  const api = await mockApi();
+  try {
+    await page.goto(url);
+    await page.locator('#source').selectOption('api');
+    await page.locator('#preset').selectOption('custom');
+    await page.locator('#base-url').fill(api.url);
+    await page.locator('#model').fill('test-model');
+    await page.locator('#key').fill('session-only-secret');
+    await page.locator('#file').setInputFiles({ name: 'delete.txt', mimeType: 'text/plain', buffer: Buffer.from('A paragraph.') });
+    await page.getByRole('button', { name: '开始翻译' }).click();
+    await expect(page.locator('.status.completed')).toHaveCount(1, { timeout: 15000 });
+    await page.getByRole('button', { name: '删除：delete.txt' }).click();
+    await expect(page.getByRole('dialog', { name: '删除这个任务？' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).not.toBeVisible();
+    await expect(page.locator('.task-card')).toHaveCount(1);
+    await page.getByRole('button', { name: '删除：delete.txt' }).click();
+    await page.getByRole('button', { name: '确定', exact: true }).click();
+    await expect(page.locator('.task-card')).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator('#key')).toHaveValue('');
+    await expect(page.locator('#model')).toHaveValue('test-model');
   } finally { await api.close(); }
 });
 

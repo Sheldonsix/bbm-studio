@@ -1,6 +1,6 @@
 # BBM Studio
 
-本地运行的双语翻译工作台。后端为 Node.js + TypeScript + Fastify，界面无需访问 CDN，也不依赖 Python。
+本地运行的双语翻译工作台。前端为 React + TypeScript + Vite，后端为 Node.js + TypeScript + Fastify。界面无需访问 CDN，也不依赖 Python。
 
 支持 EPUB、UTF-8 TXT、Markdown（`.md` / `.markdown`）、SRT 字幕。不包含 PDF、OCR、ASS、VTT 或 MDX 编译功能。
 
@@ -28,7 +28,9 @@ npm run build
 npm start
 ```
 
-开发时运行 `npm run dev`。`BBM_NO_OPEN=1` 或 `--no-open` 禁止自动打开浏览器；`BBM_PORT` 修改默认端口。
+开发时运行 `npm run dev`，它先构建前端，再监视后端代码。需要前端热更新时，另开一个终端运行 `npm run dev:web`，访问 Vite 输出的本地地址；它将 `/api` 转发到默认的 Fastify 端口 3268。
+
+`npm run build` 同时构建后端 `dist/` 和前端 `web-dist/`。正式运行只启动 Fastify，由它提供已编译的 React 页面，普通用户不需要启动 Vite。`BBM_NO_OPEN=1` 或 `--no-open` 禁止自动打开浏览器；`BBM_PORT` 修改默认端口。
 
 ```sh
 npm run check
@@ -82,6 +84,10 @@ Linux 直接执行 `.sh` 启动器可在移动分发目录后继续使用。`.de
 - 限制上传大小、压缩包展开大小与条目数，拒绝资源越界路径。文档仅作为文本预览，不在界面执行书籍 HTML。
 
 这些接口依赖用户安装的 CLI 版本。程序更新或企业管理策略可能导致启动校验失败，此时会显示错误，不降级开放工具权限。
+
+## 架构
+
+架构上，这是 LLM 驱动的翻译工作流：解析、分类、翻译、校验和回填由代码编排，模型提供文本判断与译文。本地 Codex / agy 只作为受限模型通道使用，应用不让模型自主调用工具或规划执行步骤。
 
 ## 来源
 
