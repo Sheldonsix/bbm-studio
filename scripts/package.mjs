@@ -39,5 +39,5 @@ if (platform === 'win32') {
   await writeFile(desktop, `[Desktop Entry]\nType=Application\nName=BBM Studio\nComment=本地双语翻译工作台\nExec="${launcher}"\nPath=${destination}\nTerminal=false\nCategories=Office;Education;\n`);
   await chmod(desktop, 0o755);
 } else throw new Error(`暂不支持为 ${platform} 生成启动器`);
-await writeFile(path.join(destination, '开始使用.txt'), 'BBM Studio\n\n双击本目录的启动文件，程序会在浏览器打开翻译工作台。\n无需安装 Node.js 或 Python。\n\nLinux：双击「启动 BBM Studio.sh」，文件管理器可能要求允许执行。\nWindows：双击「启动 BBM Studio.vbs」。\nmacOS：双击「BBM Studio.app」。\n\n默认地址：http://127.0.0.1:3268\n\n本地 agy / Codex 需自行安装并完成登录。\nAPI 方式填写提供商、密钥和模型即可。\n检测连接和翻译会消耗所选服务的额度。\n退出请使用页面左下角「退出」，进度会保留。\n\n请保持目录内文件完整；更多说明见 README.md。\n');
+await writeFile(path.join(destination, '开始使用.txt'), 'BBM Studio\n\n先设置 BBM_ADMIN_USERNAME 和 BBM_ADMIN_PASSWORD 环境变量，再从该环境启动本目录的启动文件。程序会在浏览器打开管理员登录页。配置方式见 README.md；未配置账号密码时无法启动。\n无需安装 Node.js 或 Python。\n\nLinux：双击「启动 BBM Studio.sh」，文件管理器可能要求允许执行。\nWindows：双击「启动 BBM Studio.vbs」。\nmacOS：双击「BBM Studio.app」。\n\n默认地址：http://127.0.0.1:3268\n\n本地 agy / Codex 需自行安装并完成登录。\nAPI 方式填写提供商、密钥和模型即可。\n检测连接和翻译会消耗所选服务的额度。\n退出请使用页面左下角「退出」，进度会保留。\n\n请保持目录内文件完整；更多说明见 README.md。\n');
 console.log(`\n分发包已生成：${destination}\n运行时：Node ${process.versions.node}（${platform}/${arch}）\n`);
