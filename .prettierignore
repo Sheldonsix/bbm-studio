@@ -1,0 +1,7 @@
+dist
+web-dist
+release
+node_modules
+test-results
+package-lock.json
+*.epub

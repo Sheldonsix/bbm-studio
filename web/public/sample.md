@@ -14,11 +14,11 @@ Reading is a quiet conversation across time. A good translation opens another wi
 
 > Every language is a different way of seeing the same sky.
 
-| Word | Meaning |
-| --- | --- |
+| Word   | Meaning                        |
+| ------ | ------------------------------ |
 | Window | An opening to a different view |
 
 ```js
 // Code is preserved, including this comment.
-const greeting = "Hello, reader.";
+const greeting = 'Hello, reader.';
 ```

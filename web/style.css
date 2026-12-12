@@ -1,38 +1,151 @@
 :root {
   color-scheme: light;
-  font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  font-family: Inter, 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
   font-size: 16px;
   line-height: 1.65;
   color: #243c35;
   background: #f5f4ee;
 }
-* { box-sizing: border-box; border-width: 0; border-style: solid; }
-body { margin: 0; font-size: 14px; }
-button, input, select, textarea { font: inherit; }
-a { color: inherit; }
-button, a, input, select, textarea, summary { -webkit-tap-highlight-color: transparent; }
-button { cursor: pointer; }
-button:disabled { cursor: wait; opacity: .55; }
-button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid #517b62; outline-offset: 4px; }
-input:focus, select:focus, textarea:focus { outline: 2px solid #517b62; outline-offset: 1px; }
-input, select, textarea {
-  width: 100%; min-height: 43px; padding: 10px 12px;
-  border: 1px solid #7d8c72; border-radius: 7px;
-  background: #fffefa; color: #243c35;
+* {
+  box-sizing: border-box;
+  border-width: 0;
+  border-style: solid;
 }
-select { padding-right: 24px; }
-textarea { resize: vertical; min-height: 80px; }
-input::placeholder, textarea::placeholder { color: #5c6856; }
-label { display: block; margin: 14px 0 6px; font-size: 14px; font-weight: 550; }
-fieldset { min-width: 0; margin: 0; padding: 20px; border: 0; border-bottom: 1px solid #e5e7df; }
-legend { float: left; width: 100%; padding: 0; margin: 0 0 15px; font-size: 13px; font-weight: 650; display: flex; align-items: center; gap: 10px; }
-legend + * { clear: both; }
-h1 { font-size: 26px; font-weight: 600; letter-spacing: -.5px; margin: 8px 0 5px; }
-h2 { margin: 0; font-size: 15px; font-weight: 600; }
-dialog { border: 1px solid #d7dfcd; border-radius: 12px; padding: 26px; background: #fffefa; color: #243c35; width: min(440px, 90vw); box-shadow: 0 15px 50px #233c3525; }
-dialog::backdrop { background: #243c3540; backdrop-filter: blur(2px); }
-dialog p { font-size: 14px; color: #5c6856; margin: 15px 0 24px; }
-[hidden] { display: none !important; }
-@media (min-width: 650px) { h1 { font-size: 30px; } }
-@media (min-width: 1101px) { fieldset { padding: 22px 25px 25px; } }
-@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
+body {
+  margin: 0;
+  font-size: 14px;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+a {
+  color: inherit;
+}
+button,
+a,
+input,
+select,
+textarea,
+summary {
+  -webkit-tap-highlight-color: transparent;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible {
+  outline: 3px solid #517b62;
+  outline-offset: 4px;
+}
+input:focus,
+select:focus,
+textarea:focus {
+  outline: 2px solid #517b62;
+  outline-offset: 1px;
+}
+input,
+select,
+textarea {
+  width: 100%;
+  min-height: 43px;
+  padding: 10px 12px;
+  border: 1px solid #7d8c72;
+  border-radius: 7px;
+  background: #fffefa;
+  color: #243c35;
+}
+select {
+  padding-right: 24px;
+}
+textarea {
+  resize: vertical;
+  min-height: 80px;
+}
+input::placeholder,
+textarea::placeholder {
+  color: #5c6856;
+}
+label {
+  display: block;
+  margin: 14px 0 6px;
+  font-size: 14px;
+  font-weight: 550;
+}
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 20px;
+  border: 0;
+  border-bottom: 1px solid #e5e7df;
+}
+legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  margin: 0 0 15px;
+  font-size: 13px;
+  font-weight: 650;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+legend + * {
+  clear: both;
+}
+h1 {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+  margin: 8px 0 5px;
+}
+h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+dialog {
+  border: 1px solid #d7dfcd;
+  border-radius: 12px;
+  padding: 26px;
+  background: #fffefa;
+  color: #243c35;
+  width: min(440px, 90vw);
+  box-shadow: 0 15px 50px #233c3525;
+}
+dialog::backdrop {
+  background: #243c3540;
+  backdrop-filter: blur(2px);
+}
+dialog p {
+  font-size: 14px;
+  color: #5c6856;
+  margin: 15px 0 24px;
+}
+[hidden] {
+  display: none !important;
+}
+@media (min-width: 650px) {
+  h1 {
+    font-size: 30px;
+  }
+}
+@media (min-width: 1101px) {
+  fieldset {
+    padding: 22px 25px 25px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+    transition: none !important;
+    animation: none !important;
+  }
+}

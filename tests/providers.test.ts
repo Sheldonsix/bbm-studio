@@ -7,19 +7,31 @@ import { baseConfig, mockApi, tempDir } from './helpers.js';
 
 test('Anthropic transport uses its own headers, handles thinking blocks and parses text', async () => {
   const api = await mockApi({ anthropic: true });
-  const config = { ...baseConfig(api.url).provider, kind: 'anthropic' as const, baseUrl: api.url.replace('/v1', '') };
-  const translator = await createTranslator(config, 'anthropic-secret', new AbortController().signal);
+  const config = {
+    ...baseConfig(api.url).provider,
+    kind: 'anthropic' as const,
+    baseUrl: api.url.replace('/v1', ''),
+  };
+  const translator = await createTranslator(
+    config,
+    'anthropic-secret',
+    new AbortController().signal,
+  );
   try {
     assert.equal(await translator.ask('Test', 'System'), 'OK');
     assert.equal(api.calls[0].headers['x-api-key'], 'anthropic-secret');
     assert.equal(api.calls[0].headers.authorization, undefined);
     assert.equal(api.calls[0].body.system, 'System');
-  } finally { await translator.close(); await api.close(); }
+  } finally {
+    await translator.close();
+    await api.close();
+  }
 });
 
 async function mockBinary(kind: 'codex' | 'agy') {
   const temp = await tempDir();
-  const file = path.join(temp.dir, kind), log = path.join(temp.dir, 'args.json');
+  const file = path.join(temp.dir, kind),
+    log = path.join(temp.dir, 'args.json');
   const source = `#!${process.execPath}
 const fs = require('node:fs');
 const readline = require('node:readline');
@@ -42,21 +54,52 @@ const kind=${JSON.stringify(kind)};
  });
 }
 `;
-  await writeFile(file, source); await chmod(file, 0o755);
+  await writeFile(file, source);
+  await chmod(file, 0o755);
   return { ...temp, file, log };
 }
-for (const kind of ['codex', 'agy'] as const) test(`${kind} subprocess adapter handles protocol and restricts tool access`, { skip: process.platform === 'win32' }, async () => {
-  const binary = await mockBinary(kind);
-  const translator = await createTranslator({ kind, binary: binary.file, baseUrl: '', model: '' }, '', new AbortController().signal);
-  try {
-    assert.equal(await translator.ask('Translate this', 'No tools'), 'mock translation');
-    const { args, cwd } = JSON.parse(await readFile(binary.log, 'utf8'));
-    assert(cwd.includes('bbm-studio-')); assert.notEqual(cwd, process.cwd());
-    if (kind === 'codex') { assert(args.includes('--disable')); assert(args.includes('shell_tool')); assert(args.includes('hooks')); }
-    if (kind === 'agy') { assert(args.includes('--sandbox')); assert(args.includes('--include-default-customizations=false')); }
-  } finally { await translator.close(); await binary.cleanup(); }
-});
+for (const kind of ['codex', 'agy'] as const)
+  test(
+    `${kind} subprocess adapter handles protocol and restricts tool access`,
+    { skip: process.platform === 'win32' },
+    async () => {
+      const binary = await mockBinary(kind);
+      const translator = await createTranslator(
+        { kind, binary: binary.file, baseUrl: '', model: '' },
+        '',
+        new AbortController().signal,
+      );
+      try {
+        assert.equal(
+          await translator.ask('Translate this', 'No tools'),
+          'mock translation',
+        );
+        const { args, cwd } = JSON.parse(await readFile(binary.log, 'utf8'));
+        assert(cwd.includes('bbm-studio-'));
+        assert.notEqual(cwd, process.cwd());
+        if (kind === 'codex') {
+          assert(args.includes('--disable'));
+          assert(args.includes('shell_tool'));
+          assert(args.includes('hooks'));
+        }
+        if (kind === 'agy') {
+          assert(args.includes('--sandbox'));
+          assert(args.includes('--include-default-customizations=false'));
+        }
+      } finally {
+        await translator.close();
+        await binary.cleanup();
+      }
+    },
+  );
 
 test('missing local executable fails promptly and does not leave a pending handshake', async () => {
-  await assert.rejects(createTranslator({ kind: 'agy', binary: '/no/such/program', baseUrl: '', model: '' }, '', new AbortController().signal), /无法启动|退出/);
+  await assert.rejects(
+    createTranslator(
+      { kind: 'agy', binary: '/no/such/program', baseUrl: '', model: '' },
+      '',
+      new AbortController().signal,
+    ),
+    /无法启动|退出/,
+  );
 });

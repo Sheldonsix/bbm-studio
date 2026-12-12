@@ -2,12 +2,7 @@ import { tw, buttons } from './twind';
 import type { Task } from '../src/types';
 
 export type TaskAction =
-  | 'stop'
-  | 'resume'
-  | 'full'
-  | 'download'
-  | 'delete'
-  | 'configure';
+  'stop' | 'resume' | 'full' | 'download' | 'delete' | 'configure';
 const states = {
   queued: '等待中',
   running: '翻译中',
