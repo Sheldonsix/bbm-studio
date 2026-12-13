@@ -1,0 +1,168 @@
+{
+  "group": "A",
+  "mode": "mock",
+  "model": "eval-mock-v1",
+  "nodeVersion": "v24.12.0",
+  "gitCommit": "0d2ca88",
+  "gitDirty": true,
+  "manifestVersion": 2,
+  "runDate": "2026-12-12T13:59:56.026Z",
+  "samples": [
+    {
+      "id": "chronicle-epub",
+      "ext": ".epub",
+      "sha256": "ea730fd5bdfda5fbe3921cab7af75ba7a3b4c438e2d259723fd919b1050394a0",
+      "status": "completed",
+      "goldUnits": 7,
+      "translatedChars": 432,
+      "goldTotalChars": 432,
+      "excludedChars": 114,
+      "actualCoverage": 1,
+      "sourcePreservedCount": 0,
+      "glossary": {
+        "applicable": 12,
+        "matched": 5,
+        "rate": 0.4166666666666667
+      },
+      "structurePass": true,
+      "calls": {
+        "totalCalls": 3,
+        "okCalls": 3,
+        "errorCalls": 0,
+        "unknownCalls": 0,
+        "pendingCalls": 0,
+        "reportedInputTokens": 908,
+        "reportedOutputTokens": 416,
+        "estimatedInputTokens": 0,
+        "estimatedOutputTokens": 0,
+        "partialUsageCalls": 0,
+        "unknownUsageCalls": 0,
+        "totalLatencyMs": 55,
+        "byPurpose": {
+          "classify": 1,
+          "translate": 2
+        }
+      },
+      "tokensPer10kChars": 30648,
+      "elapsedMs": 145
+    },
+    {
+      "id": "guide-md",
+      "ext": ".md",
+      "sha256": "7e188a1442f1528ce2ba17e343510412e6c5d2217e8539504e09619039479168",
+      "status": "completed",
+      "goldUnits": 3,
+      "translatedChars": 162,
+      "goldTotalChars": 162,
+      "excludedChars": 0,
+      "actualCoverage": 1,
+      "sourcePreservedCount": 0,
+      "glossary": {
+        "applicable": 2,
+        "matched": 1,
+        "rate": 0.5
+      },
+      "structurePass": true,
+      "calls": {
+        "totalCalls": 1,
+        "okCalls": 1,
+        "errorCalls": 0,
+        "unknownCalls": 0,
+        "pendingCalls": 0,
+        "reportedInputTokens": 210,
+        "reportedOutputTokens": 153,
+        "estimatedInputTokens": 0,
+        "estimatedOutputTokens": 0,
+        "partialUsageCalls": 0,
+        "unknownUsageCalls": 0,
+        "totalLatencyMs": 10,
+        "byPurpose": {
+          "translate": 1
+        }
+      },
+      "tokensPer10kChars": 22407,
+      "elapsedMs": 45
+    },
+    {
+      "id": "dialogue-srt",
+      "ext": ".srt",
+      "sha256": "12a7badb5825c8df99ae0df918fcb0116c6f0a2a9dfceb3af2dad3793f12acde",
+      "status": "completed",
+      "goldUnits": 2,
+      "translatedChars": 78,
+      "goldTotalChars": 78,
+      "excludedChars": 0,
+      "actualCoverage": 1,
+      "sourcePreservedCount": 0,
+      "glossary": {
+        "applicable": 3,
+        "matched": 2,
+        "rate": 0.6666666666666666
+      },
+      "structurePass": true,
+      "calls": {
+        "totalCalls": 1,
+        "okCalls": 1,
+        "errorCalls": 0,
+        "unknownCalls": 0,
+        "pendingCalls": 0,
+        "reportedInputTokens": 167,
+        "reportedOutputTokens": 84,
+        "estimatedInputTokens": 0,
+        "estimatedOutputTokens": 0,
+        "partialUsageCalls": 0,
+        "unknownUsageCalls": 0,
+        "totalLatencyMs": 9,
+        "byPurpose": {
+          "translate": 1
+        }
+      },
+      "tokensPer10kChars": 32179,
+      "elapsedMs": 43
+    },
+    {
+      "id": "notes-txt",
+      "ext": ".txt",
+      "sha256": "18216e0ad94a6a5b681e0c27b9c7da4823489417e79ac8084a72b30e61b79b85",
+      "status": "completed",
+      "goldUnits": 3,
+      "translatedChars": 166,
+      "goldTotalChars": 166,
+      "excludedChars": 0,
+      "actualCoverage": 1,
+      "sourcePreservedCount": 0,
+      "glossary": {
+        "applicable": 4,
+        "matched": 3,
+        "rate": 0.75
+      },
+      "structurePass": true,
+      "calls": {
+        "totalCalls": 1,
+        "okCalls": 1,
+        "errorCalls": 0,
+        "unknownCalls": 0,
+        "pendingCalls": 0,
+        "reportedInputTokens": 211,
+        "reportedOutputTokens": 145,
+        "estimatedInputTokens": 0,
+        "estimatedOutputTokens": 0,
+        "partialUsageCalls": 0,
+        "unknownUsageCalls": 0,
+        "totalLatencyMs": 11,
+        "byPurpose": {
+          "translate": 1
+        }
+      },
+      "tokensPer10kChars": 21446,
+      "elapsedMs": 50
+    }
+  ],
+  "aggregate": {
+    "sampleCount": 4,
+    "allStructurePass": true,
+    "avgCoverage": 1,
+    "avgGlossaryConsistency": 0.5833333333333334,
+    "totalCalls": 6
+  }
+}

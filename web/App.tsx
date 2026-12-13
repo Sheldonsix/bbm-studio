@@ -8,62 +8,23 @@ import {
 } from 'react';
 import type { ProviderConfig, RunConfig, Task } from '../src/types';
 import { ConfirmDialog, type Confirmation } from './ConfirmDialog';
-import { TaskCard, type TaskAction } from './TaskCard';
+import { PlanReviewModal } from './PlanReviewModal';
+import { ReportModal } from './ReportModal';
+import { TaskForm } from './TaskForm';
+import { TaskList } from './TaskList';
+import type { TaskAction } from './TaskCard';
+import {
+  defaults,
+  languages,
+  type Bootstrap,
+  type FormState,
+  type GlossaryRule,
+  type PlanResponse,
+  type Preset,
+  type ReportResponse,
+  type StyleGuide,
+} from './types';
 
-interface Preset {
-  id: string;
-  name: string;
-  kind: 'openai' | 'anthropic';
-  baseUrl: string;
-}
-interface Bootstrap {
-  token: string;
-  presets: Preset[];
-  settings: RunConfig | null;
-  version: string;
-}
-interface FormState {
-  source: 'codex' | 'agy' | 'api';
-  preset: string;
-  protocol: 'openai' | 'anthropic';
-  binary: string;
-  baseUrl: string;
-  model: string;
-  apiKey: string;
-  language: string;
-  customLanguage: string;
-  bilingual: boolean;
-  classify: boolean;
-  context: boolean;
-  glossary: string;
-  prompt: string;
-}
-const languages = [
-  '简体中文',
-  '繁體中文',
-  'English',
-  '日本語',
-  '한국어',
-  'Français',
-  'Deutsch',
-  'Español',
-];
-const defaults: FormState = {
-  source: 'codex',
-  preset: 'openai',
-  protocol: 'openai',
-  binary: 'codex',
-  baseUrl: '',
-  model: '',
-  apiKey: '',
-  language: '简体中文',
-  customLanguage: '',
-  bilingual: true,
-  classify: true,
-  context: true,
-  glossary: '',
-  prompt: '',
-};
 const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : '操作失败，请重试';
 
@@ -212,11 +173,14 @@ function Workspace({
   const [revealed, setRevealed] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation>();
+  const [activePlan, setActivePlan] = useState<PlanResponse | null>(null);
+  const [activeReport, setActiveReport] = useState<ReportResponse | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const submitErrorRef = useRef<HTMLParagraphElement>(null);
   const tasksTitle = useRef<HTMLHeadingElement>(null);
   const local = form.source !== 'api';
   const ready = Boolean(token);
+
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((old) => ({ ...old, [key]: value }));
   }
@@ -236,6 +200,9 @@ function Workspace({
     };
   }
   function config(trial = false): RunConfig {
+    const parsedCallLimit = form.callLimit.trim()
+      ? Number(form.callLimit.trim())
+      : undefined;
     return {
       provider: provider(),
       language:
@@ -246,6 +213,10 @@ function Workspace({
       context: form.context,
       glossary: form.glossary,
       prompt: form.prompt,
+      workflow: form.workflow,
+      ...(form.workflow && parsedCallLimit && Number.isInteger(parsedCallLimit)
+        ? { callLimit: parsedCallLimit }
+        : {}),
     };
   }
 
@@ -263,11 +234,11 @@ function Workspace({
       });
       if (!response.ok) {
         if (response.status === 401) onSessionEnd();
-        let message = `请求失败（${response.status}）`;
+        let msg = `请求失败（${response.status}）`;
         try {
-          message = (await response.json()).error || message;
+          msg = (await response.json()).error || msg;
         } catch {}
-        throw new Error(message);
+        throw new Error(msg);
       }
       return response;
     },
@@ -300,6 +271,8 @@ function Workspace({
             bilingual: saved.bilingual,
             classify: saved.classify,
             context: saved.context,
+            workflow: Boolean(saved.workflow),
+            callLimit: saved.callLimit ? String(saved.callLimit) : '',
             glossary: saved.glossary,
             prompt: saved.prompt,
           }
@@ -321,6 +294,7 @@ function Workspace({
     },
     [api],
   );
+
   useEffect(() => {
     if (!token || shuttingDown) return;
     const controller = new AbortController();
@@ -438,9 +412,9 @@ function Workspace({
       setSubmitting(false);
     }
   }
-  function confirmAction(title: string, message: string) {
+  function confirmAction(title: string, msg: string) {
     return new Promise<boolean>((resolve) =>
-      setConfirmation({ title, message, resolve }),
+      setConfirmation({ title, message: msg, resolve }),
     );
   }
   async function taskAction(command: TaskAction, task: Task) {
@@ -465,6 +439,28 @@ function Workspace({
         `已填入任务「${task.name}」的 API 地址和模型。请填写密钥后再继续，免密服务可留空。`,
       );
       requestAnimationFrame(() => document.getElementById('key')?.focus());
+      return;
+    }
+    if (command === 'review') {
+      try {
+        const data: PlanResponse = await (
+          await api(`/api/tasks/${task.id}/plan`)
+        ).json();
+        setActivePlan(data);
+      } catch (error) {
+        message(errorMessage(error), true);
+      }
+      return;
+    }
+    if (command === 'report') {
+      try {
+        const data: ReportResponse = await (
+          await api(`/api/tasks/${task.id}/report`)
+        ).json();
+        setActiveReport(data);
+      } catch (error) {
+        message(errorMessage(error), true);
+      }
       return;
     }
     if (
@@ -546,6 +542,46 @@ function Workspace({
       });
     }
   }
+  async function handleApprovePlan(payload: {
+    taskId: string;
+    planVersion: number;
+    styleGuide: StyleGuide;
+    glossary: GlossaryRule[];
+    callLimit: number | null;
+    softTokenLimit: number | null;
+    apiKey: string;
+  }) {
+    await api(`/api/tasks/${payload.taskId}/approve`, {
+      method: 'POST',
+      body: JSON.stringify({
+        planVersion: payload.planVersion,
+        styleGuide: payload.styleGuide,
+        glossary: payload.glossary,
+        callLimit: payload.callLimit,
+        softTokenLimit: payload.softTokenLimit,
+        apiKey: payload.apiKey,
+      }),
+    });
+    message('策略已确认，正在继续全量翻译。');
+    await refresh();
+  }
+  async function handleLimitResume(payload: {
+    taskId: string;
+    callLimit: number | null;
+    softTokenLimit: number | null;
+    apiKey: string;
+  }) {
+    await api(`/api/tasks/${payload.taskId}/resume`, {
+      method: 'POST',
+      body: JSON.stringify({
+        callLimit: payload.callLimit,
+        softTokenLimit: payload.softTokenLimit,
+        apiKey: payload.apiKey,
+      }),
+    });
+    message('已更新限额，正在继续翻译。');
+    await refresh();
+  }
   async function shutdown() {
     if (
       !(await confirmAction(
@@ -577,6 +613,7 @@ function Workspace({
       ? `${(file.size / 1024).toFixed(1)} KB`
       : `${(file.size / 1048576).toFixed(1)} MB`
     : '';
+
   return (
     <>
       <a
@@ -754,561 +791,43 @@ function Workspace({
             'grid items-start gap-[27px] sm:grid-cols-[minmax(310px,1fr)_minmax(260px,1fr)] sm:gap-[17px] tablet:grid-cols-[minmax(320px,1fr)_minmax(280px,1fr)] tablet:gap-5 desktop:grid-cols-[minmax(360px,440px)_minmax(300px,1fr)] desktop:gap-[30px]',
           )}
         >
-          <section
-            className={tw(
-              'rounded-xl border border-line bg-paper shadow-[0_3px_7px_#283a2001]',
-            )}
-            aria-labelledby="new-title"
-          >
-            <div
-              className={tw(
-                'flex items-center justify-between border-b border-line px-5 py-[18px] desktop:px-[25px] desktop:pt-5 desktop:pb-[17px]',
-              )}
-            >
-              <h2 id="new-title">新建翻译</h2>
-              <span className={tw('text-[12px] text-muted')}>从这里开始</span>
-            </div>
-            <form
-              id="translation-form"
-              onSubmit={(event) => void submit(event)}
-            >
-              <fieldset disabled={disabled}>
-                <legend>
-                  <span
-                    className={tw(
-                      'inline-flex h-[25px] w-[25px] items-center justify-center rounded-full border border-[#dce4d8] font-serif text-[13px] text-muted',
-                    )}
-                  >
-                    01
-                  </span>{' '}
-                  选择文件
-                </legend>
-                <label
-                  className={tw(
-                    `relative m-0 flex min-h-[155px] cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed p-[18px] text-center sm:min-h-[164px] hover:bg-[#edf3e5] hover:border-[#65855c] focus-within:outline focus-within:outline-[3px] focus-within:outline-[#90b6a2] focus-within:outline-offset-[3px] [&_input]:absolute [&_input]:inset-0 [&_input]:h-full [&_input]:w-full [&_input]:cursor-pointer [&_input]:opacity-0 [&_strong]:max-w-full [&_strong]:break-words [&_strong]:text-xs [&_strong]:font-medium [&>span:not(:first-of-type)]:mt-[2px] [&>span:not(:first-of-type)]:text-[12px] [&>span:not(:first-of-type)]:text-muted [&_small]:mt-3 [&_small]:text-[12px] [&_small]:font-normal [&_small]:text-muted ${dragging ? 'bg-[#edf3e5] border-[#65855c]' : 'bg-[#f7f9f0] border-[#bdcbb5]'}`,
-                  )}
-                  id="dropzone"
-                  onDragOver={(event) => {
-                    event.preventDefault();
-                    setDragging(true);
-                  }}
-                  onDragLeave={() => setDragging(false)}
-                  onDrop={(event) => {
-                    event.preventDefault();
-                    setDragging(false);
-                    if (!disabled) chooseFile(event.dataTransfer.files[0]);
-                  }}
-                >
-                  <input
-                    id="file"
-                    ref={fileInput}
-                    type="file"
-                    accept=".epub,.txt,.md,.markdown,.srt"
-                    aria-label="选择要翻译的文件"
-                    aria-describedby={
-                      submitError && !file ? 'submit-error' : undefined
-                    }
-                    onChange={(event) => chooseFile(event.target.files?.[0])}
-                  />
-                  <span
-                    className={tw(
-                      'mb-[11px] rounded-[7px] border border-[#dce4d0] bg-[#e9eee0] px-3 py-[7px] text-[23px] leading-none text-muted',
-                    )}
-                    aria-hidden="true"
-                  >
-                    ↥
-                  </span>
-                  <strong id="file-title">
-                    {file?.name || '把文件拖到这里'}
-                  </strong>
-                  <span id="file-description">
-                    {file ? `${fileSize} · 点击更换文件` : '或点击选择文件'}
-                  </span>
-                  <small>EPUB、TXT、Markdown、SRT · 最大 80 MB</small>
-                </label>
-                {file && (
-                  <button
-                    type="button"
-                    className={tw(
-                      `${buttons.base} ${buttons.secondary} ${buttons.small} mt-2`,
-                    )}
-                    onClick={() => {
-                      setFile(undefined);
-                      if (fileInput.current) fileInput.current.value = '';
-                      setSubmitError('');
-                      fileInput.current?.focus();
-                    }}
-                  >
-                    清除文件
-                  </button>
-                )}
-              </fieldset>
-              <fieldset disabled={disabled}>
-                <legend>
-                  <span
-                    className={tw(
-                      'inline-flex h-[25px] w-[25px] items-center justify-center rounded-full border border-[#dce4d8] font-serif text-[13px] text-muted',
-                    )}
-                  >
-                    02
-                  </span>{' '}
-                  翻译来源
-                </legend>
-                <label htmlFor="source">使用哪种方式</label>
-                <select
-                  id="source"
-                  value={form.source}
-                  onChange={(event) =>
-                    changeSource(event.target.value as FormState['source'])
-                  }
-                >
-                  <option value="codex">本地 Codex</option>
-                  <option value="agy">本地 agy / Antigravity</option>
-                  <option value="api">API 提供商</option>
-                </select>
-                <div id="local-fields" hidden={!local}>
-                  <label htmlFor="binary">程序路径</label>
-                  <input
-                    id="binary"
-                    type="text"
-                    value={form.binary}
-                    onChange={(event) => update('binary', event.target.value)}
-                    placeholder={
-                      form.source === 'agy'
-                        ? 'agy 或 /home/用户名/.../agy'
-                        : 'codex 或 /home/用户名/.../codex'
-                    }
-                    spellCheck={false}
-                  />
-                  <p
-                    className={tw(
-                      'mt-[7px] mb-0 text-[12px] leading-[1.6] text-muted',
-                    )}
-                  >
-                    后端运行在 WSL 时，请填写 WSL 内的 codex / agy 命令或 Linux
-                    路径，勿填 Windows 路径。程序需已登录，填写后可检测连接。
-                  </p>
-                </div>
-                <div id="api-fields" hidden={local}>
-                  <label htmlFor="preset">提供商</label>
-                  <select
-                    id="preset"
-                    value={form.preset}
-                    onChange={(event) => changePreset(event.target.value)}
-                  >
-                    {presets.map((preset) => (
-                      <option key={preset.id} value={preset.id}>
-                        {preset.name}
-                      </option>
-                    ))}
-                  </select>
-                  <div
-                    className={tw(
-                      'grid grid-cols-2 gap-[13px] [&>div]:min-w-0',
-                    )}
-                  >
-                    <div>
-                      <label htmlFor="protocol">API 协议</label>
-                      <select
-                        id="protocol"
-                        value={form.protocol}
-                        onChange={(event) =>
-                          update(
-                            'protocol',
-                            event.target.value as FormState['protocol'],
-                          )
-                        }
-                      >
-                        <option value="openai">OpenAI 兼容</option>
-                        <option value="anthropic">Anthropic</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label htmlFor="key">API 密钥</label>
-                      <div
-                        className={tw(
-                          'relative [&_input]:pr-[45px] [&_button]:absolute [&_button]:right-[7px] [&_button]:top-[10px] [&_button]:border-0 [&_button]:bg-transparent [&_button]:p-[3px] [&_button]:text-[12px] [&_button]:text-muted',
-                        )}
-                      >
-                        <input
-                          id="key"
-                          type={revealed ? 'text' : 'password'}
-                          autoComplete="off"
-                          spellCheck={false}
-                          placeholder="sk-…"
-                          value={form.apiKey}
-                          onChange={(event) =>
-                            update('apiKey', event.target.value)
-                          }
-                        />
-                        <button
-                          id="show-key"
-                          type="button"
-                          aria-label={`${revealed ? '隐藏' : '显示'} API 密钥`}
-                          onClick={() => setRevealed((old) => !old)}
-                        >
-                          {revealed ? '隐藏' : '显示'}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                  <label htmlFor="base-url">API 地址</label>
-                  <input
-                    id="base-url"
-                    type="url"
-                    spellCheck={false}
-                    placeholder="https://api.example.com/v1"
-                    required={!local}
-                    value={form.baseUrl}
-                    onChange={(event) => update('baseUrl', event.target.value)}
-                  />
-                  <p
-                    className={tw(
-                      'mt-[7px] mb-0 text-[12px] leading-[1.6] text-muted',
-                    )}
-                  >
-                    密钥仅本次使用，退出程序后清除。
-                  </p>
-                </div>
-                <label htmlFor="model">
-                  模型{' '}
-                  <span
-                    id="model-hint"
-                    className={tw('ml-1 text-[12px] font-normal text-muted')}
-                  >
-                    {local
-                      ? '可选，留空使用程序默认值'
-                      : '填写提供商支持的模型 ID'}
-                  </span>
-                </label>
-                <input
-                  id="model"
-                  type="text"
-                  spellCheck={false}
-                  placeholder={
-                    local
-                      ? '可选，留空使用默认模型'
-                      : '从提供商控制台复制模型 ID'
-                  }
-                  required={!local}
-                  aria-describedby={local ? 'model-hint' : 'model-help'}
-                  value={form.model}
-                  onChange={(event) => update('model', event.target.value)}
-                />
-                {!local && (
-                  <p
-                    className={tw('mt-2 text-[12px] text-muted')}
-                    id="model-help"
-                  >
-                    模型 ID
-                    可在提供商控制台或模型列表中找到。切换提供商后请重新填写；自定义接口请向服务提供者确认。
-                  </p>
-                )}
-                <div className={tw('mt-[13px] flex items-center gap-[10px]')}>
-                  <button
-                    id="test-connection"
-                    type="button"
-                    className={tw(
-                      `${buttons.base} ${buttons.secondary} ${buttons.small}`,
-                    )}
-                    disabled={checking}
-                    onClick={() => void testConnection()}
-                  >
-                    检测连接
-                  </button>
-                  <span
-                    id="connection-status"
-                    role="status"
-                    className={tw(
-                      `text-[12px] leading-[1.5] ${connection.status === 'success' ? 'text-[#3e7b4d]' : connection.status === 'error' ? 'text-[#8b402b]' : 'text-muted'}`,
-                    )}
-                  >
-                    {connection.message}
-                  </span>
-                </div>
-              </fieldset>
-              <fieldset disabled={disabled}>
-                <legend>
-                  <span
-                    className={tw(
-                      'inline-flex h-[25px] w-[25px] items-center justify-center rounded-full border border-[#dce4d8] font-serif text-[13px] text-muted',
-                    )}
-                  >
-                    03
-                  </span>{' '}
-                  翻译偏好
-                </legend>
-                <div
-                  className={tw('grid grid-cols-2 gap-[13px] [&>div]:min-w-0')}
-                >
-                  <div>
-                    <label htmlFor="language">目标语言</label>
-                    <select
-                      id="language"
-                      value={form.language}
-                      onChange={(event) =>
-                        update('language', event.target.value)
-                      }
-                    >
-                      {languages.map((language) => (
-                        <option key={language}>{language}</option>
-                      ))}
-                      <option value="custom">其他语言…</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="output-mode">输出方式</label>
-                    <select
-                      id="output-mode"
-                      value={form.bilingual ? 'bilingual' : 'translation'}
-                      onChange={(event) =>
-                        update('bilingual', event.target.value === 'bilingual')
-                      }
-                    >
-                      <option value="bilingual">原文 + 译文</option>
-                      <option value="translation">仅译文</option>
-                    </select>
-                  </div>
-                </div>
-                <input
-                  id="custom-language"
-                  type="text"
-                  placeholder="输入目标语言名称或语言代码"
-                  aria-label="自定义目标语言"
-                  hidden={form.language !== 'custom'}
-                  value={form.customLanguage}
-                  onChange={(event) =>
-                    update('customLanguage', event.target.value)
-                  }
-                />
-                <details
-                  data-testid="advanced"
-                  className={tw(
-                    'mt-[18px] border-t border-[#eceee4] pt-[14px] [&_summary]:flex [&_summary]:cursor-pointer [&_summary]:list-none [&_summary]:items-center [&_summary]:gap-[10px] [&_summary]:text-[12px] [&_summary]:text-muted [&_summary]:before:text-[17px] [&_summary]:before:content-["+"] [&[open]_summary]:before:content-["−"] [&_summary_span]:ml-auto [&_summary_span]:text-[12px] [&_summary_span]:text-muted',
-                  )}
-                >
-                  <summary>
-                    高级设置 <span>上下文、术语与风格</span>
-                  </summary>
-                  <div className={tw('pt-[5px]')}>
-                    <label
-                      className={tw(
-                        'my-4 flex cursor-pointer items-start gap-[9px] text-[12px] font-normal [&_input]:mt-[3px] [&_input]:h-[14px] [&_input]:min-h-0 [&_input]:w-[14px] [&_input]:shrink-0 [&_input]:p-0 [&_input]:accent-green [&_small]:mt-[2px] [&_small]:block [&_small]:text-[12px] [&_small]:text-muted',
-                      )}
-                    >
-                      <input
-                        id="classify"
-                        type="checkbox"
-                        checked={form.classify}
-                        onChange={(event) =>
-                          update('classify', event.target.checked)
-                        }
-                      />
-                      <span>
-                        自动识别 EPUB 正文
-                        <small>
-                          识别出版信息与机械性内容，分类会使用模型额度。
-                        </small>
-                      </span>
-                    </label>
-                    <label
-                      className={tw(
-                        'my-4 flex cursor-pointer items-start gap-[9px] text-[12px] font-normal [&_input]:mt-[3px] [&_input]:h-[14px] [&_input]:min-h-0 [&_input]:w-[14px] [&_input]:shrink-0 [&_input]:p-0 [&_input]:accent-green [&_small]:mt-[2px] [&_small]:block [&_small]:text-[12px] [&_small]:text-muted',
-                      )}
-                    >
-                      <input
-                        id="context"
-                        type="checkbox"
-                        checked={form.context}
-                        onChange={(event) =>
-                          update('context', event.target.checked)
-                        }
-                      />
-                      <span>
-                        在请求中附带前文
-                        <small>帮助统一用词；本地程序也会保留自身会话。</small>
-                      </span>
-                    </label>
-                    <label htmlFor="glossary">
-                      术语表{' '}
-                      <span
-                        className={tw(
-                          'ml-1 text-[12px] font-normal text-muted',
-                        )}
-                      >
-                        可选
-                      </span>
-                    </label>
-                    <textarea
-                      id="glossary"
-                      rows={3}
-                      placeholder={
-                        '每行一条，例如：\nmachine learning = 机器学习'
-                      }
-                      value={form.glossary}
-                      onChange={(event) =>
-                        update('glossary', event.target.value)
-                      }
-                    />
-                    <label htmlFor="prompt">
-                      翻译风格{' '}
-                      <span
-                        className={tw(
-                          'ml-1 text-[12px] font-normal text-muted',
-                        )}
-                      >
-                        可选
-                      </span>
-                    </label>
-                    <textarea
-                      id="prompt"
-                      rows={3}
-                      placeholder="例如：语言自然流畅，保留作者的幽默感。"
-                      value={form.prompt}
-                      onChange={(event) => update('prompt', event.target.value)}
-                    />
-                  </div>
-                </details>
-              </fieldset>
-              <p
-                id="submit-error"
-                ref={submitErrorRef}
-                role="alert"
-                tabIndex={-1}
-                hidden={!submitError}
-                className={tw(
-                  'mx-5 mt-4 mb-0 rounded-lg border border-[#a35c43] bg-[#fbefe7] p-3 text-sm text-[#8b402b] focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-[#517b62]',
-                )}
-              >
-                {submitError}
-              </p>
-              <div
-                className={tw(
-                  'grid grid-cols-2 gap-2 px-5 pt-[21px] desktop:gap-3 desktop:px-[25px]',
-                )}
-              >
-                <button
-                  className={tw(`${buttons.base} ${buttons.secondary}`)}
-                  id="trial"
-                  type="submit"
-                  value="trial"
-                  disabled={disabled || submitting}
-                >
-                  先试译 5 个片段
-                </button>
-                <button
-                  className={tw(`${buttons.base} ${buttons.primary}`)}
-                  id="translate"
-                  type="submit"
-                  value="full"
-                  disabled={disabled || submitting}
-                >
-                  {submitting ? '正在提交…' : '开始翻译'}{' '}
-                  <span aria-hidden="true">↗</span>
-                </button>
-              </div>
-              <p
-                className={tw(
-                  'mx-[25px] mt-3 mb-[21px] text-center text-[12px] text-muted',
-                )}
-              >
-                书籍由本机处理；待译正文会发送给你选择的模型服务。
-              </p>
-            </form>
-          </section>
-          <section className={tw('min-w-0')} aria-labelledby="tasks-title">
-            <div
-              className={tw(
-                'flex min-h-[35px] items-center justify-between px-[2px] pb-[15px] sm:min-h-[61px] [&_h2]:text-sm [&_h2_span]:ml-2 [&_h2_span]:inline-block [&_h2_span]:text-[12px] [&_h2_span]:font-normal [&_h2_span]:text-muted [&>span]:text-[12px] [&>span]:text-muted sm:[&>span]:hidden tablet:[&>span]:inline',
-              )}
-            >
-              <h2 id="tasks-title" ref={tasksTitle}>
-                翻译任务 <span id="task-total">{tasks.length}</span>
-              </h2>
-              <span
-                id="queue-note"
-                className={tw(offline ? '!text-[#8b402b]' : '')}
-              >
-                {offline
-                  ? '连接已断开，请确认程序正在运行'
-                  : tasks.some((t) => t.status === 'running')
-                    ? '翻译进行中，进度自动保存'
-                    : '一次专注一个任务'}
-              </span>
-            </div>
-            <div id="tasks" aria-live="polite">
-              {tasks.map((task) => (
-                <TaskCard
-                  key={task.id}
-                  task={task}
-                  disabled={shuttingDown || pending.has(task.id)}
-                  onAction={(command, task) => void taskAction(command, task)}
-                />
-              ))}
-            </div>
-            <div
-              id="empty-state"
-              className={tw(
-                'min-h-[300px] rounded-xl border border-dashed border-[#dde2d3] px-[18px] pt-[30px] pb-[34px] text-center sm:min-h-[373px] sm:pt-[60px] sm:pb-[63px] [&_h3]:mt-0 [&_h3]:mb-3 [&_h3]:text-sm [&_h3]:font-medium [&_h3]:text-muted [&_p]:m-0 [&_p]:text-[12px] [&_p]:leading-[1.9] [&_p]:text-muted',
-              )}
-              hidden={tasks.length > 0}
-            >
-              <div
-                className={tw(
-                  'relative mx-auto mb-5 h-[130px] w-[130px] sm:mb-[31px]',
-                )}
-                aria-hidden="true"
-              >
-                <div
-                  className={tw(
-                    'absolute top-[9px] left-[17px] h-[103px] w-[77px] -rotate-[13deg] rounded border border-[#d6ddcc] bg-[#eaf0df]',
-                  )}
-                />
-                <div
-                  className={tw(
-                    'absolute top-[10px] left-[21px] h-[103px] w-[77px] rotate-[7deg] rounded border border-[#d6ddcc] bg-[#fffef8] px-[15px] py-[18px] shadow-[2px_5px_8px_#394a2210] [&_span]:font-serif [&_span]:text-2xl [&_span]:text-muted [&_i]:mt-[9px] [&_i]:block [&_i]:h-[2px] [&_i]:w-10 [&_i]:bg-[#d6deca] [&_i:last-child]:w-[26px]',
-                  )}
-                >
-                  <span>Aa</span>
-                  <i />
-                  <i />
-                  <i />
-                </div>
-                <span
-                  className={tw(
-                    'absolute right-1 bottom-1 flex h-11 w-11 -rotate-[8deg] items-center justify-center rounded-[10px] border-4 border-canvas bg-[#dce6cf] font-serif text-[23px] text-muted',
-                  )}
-                >
-                  译
-                </span>
-              </div>
-              <h3>下一本双语读物，从这里开始</h3>
-              <p>
-                在左侧选择文件和翻译来源。
-                <br />
-                进度、译文预览与完成的文件会显示在这里。
-              </p>
-              <span
-                className={tw(
-                  'mt-[23px] block text-[12px] tracking-[2px] text-muted',
-                )}
-              >
-                留住原文，读得更近。
-              </span>
-            </div>
-            <div
-              className={tw(
-                'flex items-start gap-[13px] px-2 pt-[14px] pb-5 text-muted sm:pt-5 [&>span]:text-[22px] [&>span]:leading-[1.4] [&_p]:m-0 [&_p]:text-[12px] [&_p]:leading-[1.9] [&_strong]:text-[12px] [&_strong]:font-medium [&_strong]:text-muted',
-              )}
-            >
-              <span aria-hidden="true">↺</span>
-              <p>
-                <strong>随时停下，接着翻译。</strong>
-                <br />
-                已完成的片段保存在本机，关闭网页不会中断翻译。
-              </p>
-            </div>
-          </section>
+          <TaskForm
+            form={form}
+            presets={presets}
+            file={file}
+            fileSize={fileSize}
+            disabled={disabled}
+            submitting={submitting}
+            checking={checking}
+            revealed={revealed}
+            dragging={dragging}
+            connection={connection}
+            submitError={submitError}
+            fileInput={fileInput}
+            submitErrorRef={submitErrorRef}
+            onUpdate={update}
+            onChangeSource={changeSource}
+            onChangePreset={changePreset}
+            onChooseFile={chooseFile}
+            onClearFile={() => {
+              setFile(undefined);
+              if (fileInput.current) fileInput.current.value = '';
+              setSubmitError('');
+              fileInput.current?.focus();
+            }}
+            onToggleReveal={() => setRevealed((old) => !old)}
+            onSetDragging={setDragging}
+            onTestConnection={() => void testConnection()}
+            onSubmit={(event) => void submit(event)}
+          />
+          <TaskList
+            tasks={tasks}
+            offline={offline}
+            shuttingDown={shuttingDown}
+            pending={pending}
+            tasksTitleRef={tasksTitle}
+            onAction={(command, task) => void taskAction(command, task)}
+          />
         </div>
         <footer
           className={tw(
@@ -1322,6 +841,32 @@ function Workspace({
       <ConfirmDialog
         value={confirmation}
         onClose={() => setConfirmation(undefined)}
+      />
+      <PlanReviewModal
+        plan={activePlan}
+        initialApiKey={(() => {
+          if (!activePlan) return '';
+          const tp = activePlan.task.provider;
+          if (!['openai', 'anthropic'].includes(tp.kind)) return '';
+          const cur = provider();
+          const norm = (kind: string, u: string) =>
+            u
+              .trim()
+              .replace(/\/+$/, '')
+              .replace(/\/(chat\/completions|messages)$/, '')
+              .replace(kind === 'anthropic' ? /\/v1$/ : /$^/, '');
+          return cur.kind === tp.kind &&
+            norm(cur.kind, cur.baseUrl) === norm(tp.kind, tp.baseUrl)
+            ? form.apiKey
+            : '';
+        })()}
+        onClose={() => setActivePlan(null)}
+        onSubmitApprove={handleApprovePlan}
+        onSubmitLimitResume={handleLimitResume}
+      />
+      <ReportModal
+        report={activeReport}
+        onClose={() => setActiveReport(null)}
       />
     </>
   );

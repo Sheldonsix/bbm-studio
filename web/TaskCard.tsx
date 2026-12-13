@@ -2,11 +2,20 @@ import { tw, buttons } from './twind';
 import type { Task } from '../src/types';
 
 export type TaskAction =
-  'stop' | 'resume' | 'full' | 'download' | 'delete' | 'configure';
+  | 'stop'
+  | 'resume'
+  | 'full'
+  | 'download'
+  | 'delete'
+  | 'configure'
+  | 'review'
+  | 'report';
+
 const states = {
   queued: '等待中',
   running: '翻译中',
   paused: '已停止',
+  waiting_for_user: '待确认',
   failed: '遇到问题',
   completed: '已完成',
 };
@@ -46,6 +55,28 @@ export function TaskCard({
       </button>
     );
   }
+
+  const summary = task.callSummary;
+  const reportedTokens =
+    (summary?.reportedInputTokens ?? 0) + (summary?.reportedOutputTokens ?? 0);
+  const estimatedTokens =
+    (summary?.estimatedInputTokens ?? 0) +
+    (summary?.estimatedOutputTokens ?? 0);
+  const totalTokens = reportedTokens + estimatedTokens;
+  const isLocalCli = ['codex', 'agy'].includes(task.config.provider.kind);
+  const hasEstimated = estimatedTokens > 0 || (isLocalCli && totalTokens > 0);
+
+  const badgeStyle =
+    task.status === 'completed'
+      ? 'bg-[#e2efe3] text-[#3d7950]'
+      : task.status === 'running'
+        ? 'bg-[#e6eedc] text-muted'
+        : task.status === 'waiting_for_user'
+          ? 'bg-[#f6eedc] text-[#7c5b1f]'
+          : task.status === 'failed'
+            ? 'bg-[#faede6] text-[#8b402b]'
+            : 'bg-[#f0f2e9] text-muted';
+
   return (
     <article
       data-testid="task-card"
@@ -73,19 +104,33 @@ export function TaskCard({
             {providers[task.config.provider.kind]} · {task.config.language} ·{' '}
             {task.config.bilingual ? '双语' : '仅译文'}
             {task.config.trial ? ' · 试译' : ''}
+            {task.config.workflow ? ' · 策略工作流' : ''}
             <div className={tw('mt-1 [overflow-wrap:anywhere]')}>
               模型：{task.config.provider.model || '程序默认模型'}
               {['openai', 'anthropic'].includes(task.config.provider.kind) && (
                 <> · {task.config.provider.baseUrl}</>
               )}
             </div>
+            {summary && summary.totalCalls > 0 && (
+              <div
+                data-testid="task-usage"
+                className={tw('mt-1 text-[12px] text-muted')}
+              >
+                调用 {summary.totalCalls} 次
+                {totalTokens > 0
+                  ? ` · 约 ${totalTokens.toLocaleString()} tokens${hasEstimated ? '（估算用量）' : ''}${(summary.unknownUsageCalls ?? 0) > 0 ? `（另有 ${summary.unknownUsageCalls} 次未知）` : ''}`
+                  : (summary.unknownUsageCalls ?? 0) > 0
+                    ? ` · 用量未知（${summary.unknownUsageCalls} 次）`
+                    : ''}
+              </div>
+            )}
           </div>
         </div>
         <span
           data-testid="task-status"
           data-status={task.status}
           className={tw(
-            `whitespace-nowrap rounded-full px-2 py-[3px] text-[12px] ${task.status === 'completed' ? 'bg-[#e2efe3] text-[#3d7950]' : task.status === 'running' ? 'bg-[#e6eedc] text-muted' : task.status === 'failed' ? 'bg-[#faede6] text-[#8b402b]' : 'bg-[#f0f2e9] text-muted'}`,
+            `whitespace-nowrap rounded-full px-2 py-[3px] text-[12px] ${badgeStyle}`,
           )}
         >
           {states[task.status]}
@@ -109,6 +154,17 @@ export function TaskCard({
         value={task.done}
         aria-label={`${task.name} 翻译进度`}
       />
+      {(task.sourcePreservedCount ?? 0) > 0 && (
+        <p
+          data-testid="source-preserved-warning"
+          className={tw(
+            'mt-0 mb-[14px] break-words rounded-[5px] border border-[#e6d5a8] bg-[#fbf6e6] px-[11px] py-[9px] text-[12px] leading-[1.7] text-[#7c5b1f]',
+          )}
+        >
+          含原文保留，需复核（共 {task.sourcePreservedCount}{' '}
+          个片段保留原文，请点击「查看报告」检查详情）
+        </p>
+      )}
       {task.error && (
         <p
           className={tw(
@@ -139,10 +195,20 @@ export function TaskCard({
           </div>
         )}
       <div className={tw('flex flex-wrap items-center gap-2')}>
+        {task.status === 'waiting_for_user' &&
+          action(
+            task.waitReason === 'limit_reached'
+              ? '调整上限并继续'
+              : '审阅策略并继续',
+            'review',
+            'primary',
+          )}
         {['running', 'queued'].includes(task.status) && action('停止', 'stop')}
         {['paused', 'failed'].includes(task.status) &&
           action('继续翻译', 'resume', 'primary')}
         {task.hasOutput && action('下载译本 ↓', 'download', 'primary')}
+        {((summary && summary.totalCalls > 0) || task.status === 'completed') &&
+          action('查看报告', 'report')}
         {task.config.trial &&
           task.status === 'completed' &&
           action('继续翻译全书', 'full')}

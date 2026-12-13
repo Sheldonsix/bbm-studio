@@ -1,5 +1,6 @@
 import Fastify, { type FastifyRequest } from 'fastify';
 import multipart from '@fastify/multipart';
+import { stripMarkers } from './qa.js';
 import {
   createHash,
   randomBytes,
@@ -14,8 +15,13 @@ import path from 'node:path';
 import { Store } from './store.js';
 import { TaskManager } from './tasks.js';
 import { PRESETS, apiKey, providerConfig, runConfig } from './config.js';
-import { EXTENSIONS } from './formats.js';
+import { EXTENSIONS, parseDocument } from './formats.js';
 import { createTranslator, safeError } from './providers.js';
+import {
+  adjustWorkflowLimitsForResume,
+  approveWorkflowPlan,
+  computeReuseFingerprint,
+} from './workflow.js';
 
 const publicDir = fileURLToPath(new URL('../web-dist/', import.meta.url));
 export async function buildServer(options: {
@@ -306,7 +312,175 @@ export async function buildServer(options: {
     async (request, reply) => {
       const task = store.get(request.params.id);
       if (!task) return reply.code(404).send({ error: '任务不存在' });
-      return { decisions: Object.fromEntries(store.decisions(task.id)) };
+      const workflowState = store.getWorkflowState(task.id) ?? null;
+      return {
+        decisions: Object.fromEntries(store.decisions(task.id)),
+        workflowState,
+        task: {
+          id: task.id,
+          name: task.name,
+          status: task.status,
+          stage: task.stage,
+          language: task.config.language,
+          provider: task.config.provider,
+          workflow: Boolean(task.config.workflow),
+        },
+      };
+    },
+  );
+  app.post<{ Params: { id: string } }>(
+    '/api/tasks/:id/approve',
+    async (request, reply) => {
+      const task = store.get(request.params.id);
+      if (!task) return reply.code(404).send({ error: '任务不存在' });
+      const body = (request.body ?? {}) as Record<string, unknown>;
+      const key = apiKey(body.apiKey);
+      const sourceBuf = await readFile(store.sourcePath(task.id));
+      const outcome = approveWorkflowPlan(
+        store,
+        task.id,
+        {
+          planVersion: body.planVersion,
+          styleGuide: body.styleGuide,
+          glossary: body.glossary,
+          callLimit: body.callLimit,
+          softTokenLimit: body.softTokenLimit,
+        },
+        sourceBuf,
+      );
+      const latestTask = store.get(task.id);
+      const needsEnqueue =
+        !outcome.alreadyApproved || latestTask?.status === 'paused';
+      if (needsEnqueue) {
+        const idle = await tasks.awaitActiveExit(task.id);
+        if (!idle) {
+          return reply
+            .code(503)
+            .send({ error: '上一阶段任务正在收尾退出，请稍后再试' });
+        }
+        if (!tasks.isQueuedOrActive(task.id)) {
+          tasks.enqueue(task.id, key);
+        }
+      }
+      return {
+        ok: true,
+        alreadyApproved: outcome.alreadyApproved,
+        planVersion: outcome.planVersion,
+        task: store.get(task.id),
+      };
+    },
+  );
+  app.get<{ Params: { id: string } }>(
+    '/api/tasks/:id/report',
+    async (request, reply) => {
+      const task = store.get(request.params.id);
+      if (!task) return reply.code(404).send({ error: '任务不存在' });
+      const callSummary = store.summarizeModelCalls(task.id);
+      const modelCalls = store.listModelCalls(task.id);
+      const unitStatesMap = store.unitStates(task.id);
+      const results = store.results(task.id);
+      const wf = store.getWorkflowState(task.id) ?? null;
+
+      let totalChars = 0;
+      let translatedChars = 0;
+      let excludedChars = 0;
+      try {
+        const sourceBuf = await readFile(store.sourcePath(task.id));
+        const doc = parseDocument(sourceBuf, task.ext);
+        const decisions = store.decisions(task.id);
+        const activeUnits = doc.units.filter(
+          (u) => !u.group || decisions.get(u.group) !== 'skip',
+        );
+        const skippedUnits = doc.units.filter(
+          (u) => u.group && decisions.get(u.group) === 'skip',
+        );
+        excludedChars = skippedUnits.reduce(
+          (n, u) => n + stripMarkers(u.text).length,
+          0,
+        );
+        const scopedUnits = task.config.trial
+          ? activeUnits.slice(0, 5)
+          : activeUnits;
+        totalChars = scopedUnits.reduce(
+          (n, u) => n + stripMarkers(u.text).length,
+          0,
+        );
+        for (const u of scopedUnits) {
+          const st = unitStatesMap.get(u.id);
+          const preserved =
+            st?.disposition === 'source_preserved' ||
+            st?.disposition === 'skipped_refusal';
+          if (results.has(u.id) && !preserved) {
+            translatedChars += stripMarkers(u.text).length;
+          }
+        }
+      } catch {
+        // Fallback if source file cannot be parsed
+      }
+
+      const unitStates = [...unitStatesMap.values()];
+      const preservedUnits = unitStates.filter(
+        (u) =>
+          u.disposition === 'source_preserved' ||
+          u.disposition === 'skipped_refusal',
+      );
+      const skippedRefusalCount = unitStates.filter(
+        (u) => u.disposition === 'skipped_refusal',
+      ).length;
+      const repairedUnitsCount = unitStates.filter(
+        (u) => u.repairUsed > 0,
+      ).length;
+      const warningUnits = unitStates.filter((u) => u.warnings.length > 0);
+
+      return {
+        task: {
+          id: task.id,
+          name: task.name,
+          ext: task.ext,
+          status: task.status,
+          stage: task.stage,
+          total: task.total,
+          done: task.done,
+          provider: task.config.provider,
+          language: task.config.language,
+          workflow: Boolean(task.config.workflow),
+        },
+        coverage: {
+          translatedChars,
+          totalChars,
+          excludedChars,
+          actualCoverage: totalChars > 0 ? translatedChars / totalChars : 0,
+          sourcePreservedCount: preservedUnits.length,
+          skippedRefusalCount,
+          repairedUnitsCount,
+          warningsCount: warningUnits.length,
+        },
+        preservedUnits: preservedUnits.map((u) => ({
+          unit: u.unit,
+          disposition: u.disposition,
+          repairUsed: u.repairUsed,
+          reason: u.reason,
+          warnings: u.warnings,
+        })),
+        warningUnits: warningUnits.map((u) => ({
+          unit: u.unit,
+          disposition: u.disposition,
+          warnings: u.warnings,
+        })),
+        callSummary,
+        modelCalls,
+        workflowState: wf
+          ? {
+              phase: wf.phase,
+              waitReason: wf.waitReason,
+              planVersion: wf.planVersion,
+              callLimit: wf.callLimit,
+              softTokenLimit: wf.softTokenLimit,
+              reuseFingerprint: wf.reuseFingerprint,
+              hasApprovedPlan: Boolean(wf.approvedPlan),
+            }
+          : null,
+      };
     },
   );
   app.post<{ Params: { id: string } }>(
@@ -318,11 +492,32 @@ export async function buildServer(options: {
   );
   app.post<{ Params: { id: string } }>(
     '/api/tasks/:id/resume',
-    async (request) => {
+    async (request, reply) => {
       const task = store.get(request.params.id);
-      if (!task || !['failed', 'paused'].includes(task.status))
+      if (!task) throw new Error('任务不存在');
+      const body = (request.body ?? {}) as Record<string, unknown>;
+      const key = apiKey(body.apiKey);
+      if (task.status === 'waiting_for_user') {
+        const wf = store.getWorkflowState(task.id);
+        if (wf?.waitReason === 'limit_reached') {
+          adjustWorkflowLimitsForResume(store, task.id, {
+            callLimit: body.callLimit,
+            softTokenLimit: body.softTokenLimit,
+          });
+          const idle = await tasks.awaitActiveExit(task.id);
+          if (!idle) {
+            return reply
+              .code(503)
+              .send({ error: `上一阶段任务正在收尾退出，请稍后再试` });
+          }
+          tasks.enqueue(task.id, key);
+          return { ok: true };
+        }
+        throw new Error('此任务正在等待策略确认，请先审阅并确认策略');
+      }
+      if (!['failed', 'paused'].includes(task.status))
         throw new Error('此任务当前无法继续');
-      tasks.enqueue(task.id, apiKey((request.body as any)?.apiKey));
+      tasks.enqueue(task.id, key);
       return { ok: true };
     },
   );
@@ -342,13 +537,47 @@ export async function buildServer(options: {
           store.sourcePath(id),
         );
         store.create(id, original.name, original.ext, config);
+        const origWf = store.getWorkflowState(original.id);
+        let canReuseResults = false;
+        const sourceBuf = await readFile(store.sourcePath(id));
+        if (origWf) {
+          const expectedFp = computeReuseFingerprint(
+            sourceBuf,
+            config,
+            config.workflow ? origWf.approvedPlan : null,
+          );
+          canReuseResults =
+            (config.workflow ? Boolean(origWf.approvedPlan) : true) &&
+            Boolean(origWf.reuseFingerprint) &&
+            origWf.reuseFingerprint === expectedFp;
+          if (config.workflow && canReuseResults) {
+            store.saveWorkflowState(id, {
+              phase: 'translating',
+              waitReason: '',
+              resumeStage: 'translating',
+              planVersion: origWf.planVersion,
+              candidatePlan: origWf.candidatePlan,
+              approvedPlan: origWf.approvedPlan,
+              reuseFingerprint: expectedFp,
+              callLimit: origWf.callLimit,
+              softTokenLimit: origWf.softTokenLimit,
+            });
+          }
+        }
         store.db.exec('BEGIN IMMEDIATE');
         try {
-          store.db
-            .prepare(
-              'INSERT INTO results SELECT ?,unit,source,translation FROM results WHERE task=?',
-            )
-            .run(id, original.id);
+          if (canReuseResults) {
+            store.db
+              .prepare(
+                'INSERT INTO results SELECT ?,unit,source,translation FROM results WHERE task=?',
+              )
+              .run(id, original.id);
+            store.db
+              .prepare(
+                'INSERT INTO unit_states SELECT ?,unit,disposition,repair_used,reason,warnings_json,updated_at FROM unit_states WHERE task=?',
+              )
+              .run(id, original.id);
+          }
           store.db
             .prepare(
               'INSERT INTO decisions SELECT ?,signature,action FROM decisions WHERE task=?',

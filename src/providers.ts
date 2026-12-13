@@ -5,7 +5,28 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { EventEmitter, once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
-import type { ProviderConfig, Translator } from './types.js';
+import type {
+  AskMeta,
+  AskResult,
+  CallFinishEvent,
+  CallObserver,
+  ProviderConfig,
+  Translator,
+  UsageSource,
+} from './types.js';
+
+export const ESTIMATOR_VERSION = 'char-v1';
+
+export function estimateTokens(text: string): number {
+  if (!text) return 0;
+  const cjk = (
+    text.match(
+      /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]/g,
+    ) || []
+  ).length;
+  const other = text.length - cjk;
+  return Math.max(1, Math.ceil(cjk * 1.2 + other / 4));
+}
 
 export function parseJson(text: string): unknown {
   const cleaned = text
@@ -254,6 +275,7 @@ async function codex(
   config: ProviderConfig,
   dir: string,
   signal: AbortSignal,
+  observer?: CallObserver,
 ): Promise<Translator> {
   async function boot(args: string[]): Promise<Rpc> {
     const rpc = new Rpc(config.binary, ['app-server', ...args], dir, signal);
@@ -328,8 +350,22 @@ async function codex(
     if (!account.account)
       throw new Error('Codex 尚未登录，请在 Codex 应用中登录后重新检测');
     let threadId: string | undefined;
-    return {
-      async ask(prompt, system) {
+    const askDetailed = async (
+      prompt: string,
+      system: string,
+      meta?: AskMeta,
+    ): Promise<AskResult> => {
+      const started = Date.now();
+      const estIn = estimateTokens(`${system}\n${prompt}`);
+      const callId = observer?.onStart({
+        purpose: meta?.purpose ?? 'translate',
+        unit: meta?.unit ?? '',
+        attempt: 1,
+        provider: 'codex',
+        model: config.model || 'codex',
+        estimatedInputTokens: estIn,
+      });
+      try {
         if (!threadId) {
           const response = await rpc.request('thread/start', {
             cwd: dir,
@@ -363,11 +399,51 @@ async function codex(
             .map((item: any) => item.text || '')
             .join('\n');
           if (!result) throw new Error('Codex 没有返回译文');
-          return result;
+          const estOut = estimateTokens(result);
+          const latencyMs = Date.now() - started;
+          if (callId !== undefined)
+            observer?.onFinish(callId, {
+              status: 'ok',
+              latencyMs,
+              inputTokens: estIn,
+              outputTokens: estOut,
+              usageSource: 'estimated',
+              finishReason: 'completed',
+              errorCode: '',
+            });
+          return {
+            text: result,
+            usage: {
+              inputTokens: estIn,
+              outputTokens: estOut,
+              source: 'estimated',
+              estimatorVersion: ESTIMATOR_VERSION,
+            },
+            finishReason: 'completed',
+            latencyMs,
+            model: config.model || 'codex',
+          };
         } finally {
           completion.cancel();
         }
-      },
+      } catch (error) {
+        if (callId !== undefined)
+          observer?.onFinish(callId, {
+            status: 'error',
+            latencyMs: Date.now() - started,
+            inputTokens: null,
+            outputTokens: null,
+            usageSource: 'unknown',
+            finishReason: '',
+            errorCode: safeError(error).slice(0, 120),
+          });
+        throw error;
+      }
+    };
+    return {
+      ask: async (prompt, system, meta) =>
+        (await askDetailed(prompt, system, meta)).text,
+      askDetailed,
       close: () => rpc.close(),
     };
   } catch (error) {
@@ -380,6 +456,7 @@ async function agy(
   config: ProviderConfig,
   dir: string,
   signal: AbortSignal,
+  observer?: CallObserver,
 ): Promise<Translator> {
   const settings = {
     toolPermission: 'strict',
@@ -473,40 +550,92 @@ async function agy(
         if (selector.currentValue !== level) await set(selector, level);
       }
     }
-    return {
-      async ask(prompt, system) {
-        let text = '';
-        const listener = (message: any): void => {
-          const params = message.params;
-          if (
-            message.method === 'session/update' &&
-            params?.sessionId === sessionId &&
-            params.update?.sessionUpdate === 'agent_message_chunk' &&
-            params.update.content?.type === 'text'
-          ) {
-            text += params.update.content.text || '';
-            if (text.length > 8 * 1024 * 1024) void rpc.close();
-          }
-        };
-        rpc.on('notification', listener);
-        try {
-          const result = await rpc.request(
-            'session/prompt',
-            {
-              sessionId,
-              prompt: [{ type: 'text', text: `${system}\n\n${prompt}` }],
-            },
-            600000,
-          );
-          if (result.stopReason !== 'end_turn' || !text.trim())
-            throw new Error(
-              `agy 没有完成翻译：${result.stopReason || '空响应'}`,
-            );
-          return text;
-        } finally {
-          rpc.off('notification', listener);
+    const askDetailed = async (
+      prompt: string,
+      system: string,
+      meta?: AskMeta,
+    ): Promise<AskResult> => {
+      const started = Date.now();
+      const estIn = estimateTokens(`${system}\n${prompt}`);
+      const callId = observer?.onStart({
+        purpose: meta?.purpose ?? 'translate',
+        unit: meta?.unit ?? '',
+        attempt: 1,
+        provider: 'agy',
+        model: config.model || 'agy',
+        estimatedInputTokens: estIn,
+      });
+      let text = '';
+      const listener = (message: any): void => {
+        const params = message.params;
+        if (
+          message.method === 'session/update' &&
+          params?.sessionId === sessionId &&
+          params.update?.sessionUpdate === 'agent_message_chunk' &&
+          params.update.content?.type === 'text'
+        ) {
+          text += params.update.content.text || '';
+          if (text.length > 8 * 1024 * 1024) void rpc.close();
         }
-      },
+      };
+      rpc.on('notification', listener);
+      try {
+        const result = await rpc.request(
+          'session/prompt',
+          {
+            sessionId,
+            prompt: [{ type: 'text', text: `${system}\n\n${prompt}` }],
+          },
+          600000,
+        );
+        if (result.stopReason !== 'end_turn' || !text.trim())
+          throw new Error(`agy 没有完成翻译：${result.stopReason || '空响应'}`);
+        const estOut = estimateTokens(text);
+        const latencyMs = Date.now() - started;
+        if (callId !== undefined)
+          observer?.onFinish(callId, {
+            status: 'ok',
+            latencyMs,
+            inputTokens: estIn,
+            outputTokens: estOut,
+            usageSource: 'estimated',
+            estimatorVersion: ESTIMATOR_VERSION,
+            model: config.model || 'agy',
+            finishReason: String(result.stopReason || 'end_turn'),
+            errorCode: '',
+          });
+        return {
+          text,
+          usage: {
+            inputTokens: estIn,
+            outputTokens: estOut,
+            source: 'estimated',
+            estimatorVersion: ESTIMATOR_VERSION,
+          },
+          finishReason: String(result.stopReason || 'end_turn'),
+          latencyMs,
+          model: config.model || 'agy',
+        };
+      } catch (error) {
+        if (callId !== undefined)
+          observer?.onFinish(callId, {
+            status: 'error',
+            latencyMs: Date.now() - started,
+            inputTokens: null,
+            outputTokens: null,
+            usageSource: 'unknown',
+            finishReason: '',
+            errorCode: safeError(error).slice(0, 120),
+          });
+        throw error;
+      } finally {
+        rpc.off('notification', listener);
+      }
+    };
+    return {
+      ask: async (prompt, system, meta) =>
+        (await askDetailed(prompt, system, meta)).text,
+      askDetailed,
       close: () => rpc.close(),
     };
   } catch (error) {
@@ -520,16 +649,37 @@ export async function createTranslator(
   key: string,
   signal: AbortSignal,
   notice: (message: string) => void = () => {},
+  observer?: CallObserver,
 ): Promise<Translator> {
   if (signal.aborted) throw abortError();
   if (config.kind === 'openai' || config.kind === 'anthropic') {
-    return {
-      async ask(prompt, system) {
-        const anthropic = config.kind === 'anthropic';
-        const url =
-          config.baseUrl + (anthropic ? '/v1/messages' : '/chat/completions');
-        for (let attempt = 0; ; attempt++) {
-          const timeout = AbortSignal.timeout(600000);
+    const askDetailed = async (
+      prompt: string,
+      system: string,
+      meta?: AskMeta,
+    ): Promise<AskResult> => {
+      const anthropic = config.kind === 'anthropic';
+      const url =
+        config.baseUrl + (anthropic ? '/v1/messages' : '/chat/completions');
+      const estIn = estimateTokens(`${system}\n${prompt}`);
+      for (let attempt = 0; ; attempt++) {
+        const started = Date.now();
+        const callId = observer?.onStart({
+          purpose: meta?.purpose ?? 'translate',
+          unit: meta?.unit ?? '',
+          attempt: attempt + 1,
+          provider: config.kind,
+          model: config.model,
+          estimatedInputTokens: estIn,
+        });
+        let settled = false;
+        const finish = (event: CallFinishEvent): void => {
+          if (settled || callId === undefined) return;
+          settled = true;
+          observer?.onFinish(callId, event);
+        };
+        const timeout = AbortSignal.timeout(600000);
+        try {
           let response: Response;
           try {
             response = await fetch(url, {
@@ -564,6 +714,19 @@ export async function createTranslator(
               ),
             });
           } catch (error) {
+            finish({
+              status: 'error',
+              latencyMs: Date.now() - started,
+              inputTokens: null,
+              outputTokens: null,
+              usageSource: 'unknown',
+              finishReason: '',
+              errorCode: signal.aborted
+                ? 'aborted'
+                : timeout.aborted
+                  ? 'timeout'
+                  : 'network_error',
+            });
             if (signal.aborted) throw abortError();
             if (attempt >= 2 || timeout.aborted)
               throw new Error(`API 连接失败：${safeError(error, [key])}`);
@@ -577,6 +740,15 @@ export async function createTranslator(
           ) {
             const retry = Number(response.headers.get('retry-after'));
             await response.body?.cancel();
+            finish({
+              status: 'error',
+              latencyMs: Date.now() - started,
+              inputTokens: null,
+              outputTokens: null,
+              usageSource: 'unknown',
+              finishReason: '',
+              errorCode: `http_${response.status}`,
+            });
             const wait =
               Number.isFinite(retry) && retry > 0
                 ? Math.min(retry * 1000, 60000)
@@ -587,12 +759,32 @@ export async function createTranslator(
           }
           if (!response.ok) {
             await response.body?.cancel();
+            finish({
+              status: 'error',
+              latencyMs: Date.now() - started,
+              inputTokens: null,
+              outputTokens: null,
+              usageSource: 'unknown',
+              finishReason: '',
+              errorCode: `http_${response.status}`,
+            });
             throw new Error(
               `API 返回 HTTP ${response.status}。${response.status === 401 || response.status === 403 ? '请检查密钥、权限和额度。' : response.status === 404 ? '请检查 API 地址和模型 ID。' : '请稍后重试或联系提供商。'}`,
             );
           }
           const reader = response.body?.getReader();
-          if (!reader) throw new Error('API 返回空响应');
+          if (!reader) {
+            finish({
+              status: 'error',
+              latencyMs: Date.now() - started,
+              inputTokens: null,
+              outputTokens: null,
+              usageSource: 'unknown',
+              finishReason: '',
+              errorCode: 'empty_body',
+            });
+            throw new Error('API 返回空响应');
+          }
           const chunks: Uint8Array[] = [];
           let size = 0;
           while (true) {
@@ -601,27 +793,196 @@ export async function createTranslator(
             size += chunk.value.length;
             if (size > 8 * 1024 * 1024) {
               await reader.cancel();
+              finish({
+                status: 'error',
+                latencyMs: Date.now() - started,
+                inputTokens: null,
+                outputTokens: null,
+                usageSource: 'unknown',
+                finishReason: '',
+                errorCode: 'response_too_large',
+              });
               throw new Error('API 响应过大');
             }
             chunks.push(chunk.value);
           }
-          const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-          const truncated = anthropic
-            ? body.stop_reason === 'max_tokens'
-            : body.choices?.[0]?.finish_reason === 'length';
-          if (truncated)
-            throw new Error('译文超过提供商输出限制，请换用支持更长输出的模型');
+          let body: any;
+          try {
+            body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          } catch {
+            finish({
+              status: 'error',
+              latencyMs: Date.now() - started,
+              inputTokens: null,
+              outputTokens: null,
+              usageSource: 'unknown',
+              finishReason: '',
+              errorCode: 'invalid_json_body',
+            });
+            throw new Error('API 返回了无效的 JSON 响应');
+          }
+          if (!body || typeof body !== 'object' || Array.isArray(body)) {
+            finish({
+              status: 'error',
+              latencyMs: Date.now() - started,
+              inputTokens: null,
+              outputTokens: null,
+              usageSource: 'unknown',
+              finishReason: '',
+              errorCode: 'invalid_response_shape',
+            });
+            throw new Error('API 返回了结构异常的 JSON 响应');
+          }
+          const actualModel =
+            typeof body.model === 'string' && body.model.trim()
+              ? body.model.trim()
+              : config.model;
+          const finishReason = anthropic
+            ? String(body.stop_reason || '')
+            : String(body.choices?.[0]?.finish_reason || '');
+          const rawIn = anthropic
+            ? body.usage?.input_tokens
+            : body.usage?.prompt_tokens;
+          const rawOut = anthropic
+            ? body.usage?.output_tokens
+            : body.usage?.completion_tokens;
+          const validIn =
+            typeof rawIn === 'number' && Number.isFinite(rawIn) && rawIn >= 0;
+          const validOut =
+            typeof rawOut === 'number' &&
+            Number.isFinite(rawOut) &&
+            rawOut >= 0;
           const text = anthropic
-            ? body.content
-                ?.filter((block: any) => block.type === 'text')
-                .map((block: any) => block.text)
-                .join('')
+            ? Array.isArray(body.content)
+              ? body.content
+                  .filter((block: any) => block?.type === 'text')
+                  .map((block: any) => block.text)
+                  .join('')
+              : ''
             : body.choices?.[0]?.message?.content;
-          if (typeof text !== 'string' || !text.trim())
+          const safeText = typeof text === 'string' ? text : '';
+          const usageSource: UsageSource =
+            validIn && validOut
+              ? 'reported'
+              : validIn || validOut
+                ? 'partial'
+                : 'estimated';
+          const estimatorVersion =
+            usageSource === 'reported' ? '' : ESTIMATOR_VERSION;
+          const inputTokens = validIn ? rawIn : estIn;
+          const outputTokens = validOut
+            ? rawOut
+            : safeText
+              ? estimateTokens(safeText)
+              : null;
+          const latencyMs = Date.now() - started;
+          const truncated = anthropic
+            ? finishReason === 'max_tokens'
+            : finishReason === 'length';
+          if (truncated) {
+            finish({
+              status: 'error',
+              latencyMs,
+              inputTokens,
+              outputTokens,
+              usageSource,
+              estimatorVersion,
+              model: actualModel,
+              finishReason,
+              errorCode: 'truncated',
+            });
+            throw new Error('译文超过提供商输出限制，请换用支持更长输出的模型');
+          }
+          const refused =
+            finishReason === 'content_filter' || finishReason === 'refusal';
+          if (refused) {
+            finish({
+              status: 'ok',
+              latencyMs,
+              inputTokens,
+              outputTokens,
+              usageSource,
+              estimatorVersion,
+              model: actualModel,
+              finishReason,
+              errorCode: 'content_filter',
+            });
+            return {
+              text: safeText,
+              usage: {
+                inputTokens,
+                outputTokens,
+                source: usageSource,
+                ...(estimatorVersion ? { estimatorVersion } : {}),
+              },
+              finishReason,
+              latencyMs,
+              model: actualModel,
+              refused: true,
+            };
+          }
+          if (typeof text !== 'string' || !text.trim()) {
+            finish({
+              status: 'error',
+              latencyMs,
+              inputTokens,
+              outputTokens,
+              usageSource,
+              estimatorVersion,
+              model: actualModel,
+              finishReason,
+              errorCode: 'empty_response',
+            });
             throw new Error('API 没有返回文本译文');
-          return text;
+          }
+          finish({
+            status: 'ok',
+            latencyMs,
+            inputTokens,
+            outputTokens,
+            usageSource,
+            estimatorVersion,
+            model: actualModel,
+            finishReason,
+            errorCode: '',
+          });
+          return {
+            text,
+            usage: {
+              inputTokens,
+              outputTokens,
+              source: usageSource,
+              ...(estimatorVersion ? { estimatorVersion } : {}),
+            },
+            finishReason,
+            latencyMs,
+            model: actualModel,
+          };
+        } catch (error) {
+          finish({
+            status: 'error',
+            latencyMs: Date.now() - started,
+            inputTokens: null,
+            outputTokens: null,
+            usageSource: 'unknown',
+            finishReason: '',
+            errorCode: signal.aborted
+              ? 'aborted'
+              : timeout.aborted
+                ? 'timeout'
+                : 'response_error',
+          });
+          throw error;
         }
+      }
+    };
+    return {
+      ask: async (prompt, system, meta) => {
+        const res = await askDetailed(prompt, system, meta);
+        if (res.refused) throw new Error('模型触发内容安全策略拒绝翻译');
+        return res.text;
       },
+      askDetailed,
       async close() {},
     };
   }
@@ -629,10 +990,11 @@ export async function createTranslator(
   try {
     const translator =
       config.kind === 'codex'
-        ? await codex(config, dir, signal)
-        : await agy(config, dir, signal);
+        ? await codex(config, dir, signal, observer)
+        : await agy(config, dir, signal, observer);
     return {
       ask: translator.ask,
+      askDetailed: translator.askDetailed,
       async close() {
         await translator.close();
         await rm(dir, { recursive: true, force: true });

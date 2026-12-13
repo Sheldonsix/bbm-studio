@@ -428,3 +428,197 @@ test('API task setup isolates provider keys, guides cloud authentication and per
   await expect(page.locator('#model')).toHaveValue('');
   await expect(page.locator('#model-help')).toContainText('提供商控制台');
 });
+
+test('HITL plan review modal, source-preserved warning, estimated usage badge and quality report modal', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (
+      /TWIND_|Content Security Policy|violates.*directive/i.test(message.text())
+    )
+      errors.push(message.text());
+  });
+  const now = new Date().toISOString();
+  const waitingTask: Task = {
+    id: 'wf-ui-1',
+    name: 'chronicle.md',
+    ext: '.md',
+    config: { ...baseConfig('http://127.0.0.1:9999/v1'), workflow: true },
+    status: 'waiting_for_user',
+    stage: '等待确认翻译策略与样章',
+    done: 0,
+    total: 4,
+    error: '',
+    createdAt: now,
+    updatedAt: now,
+    warnings: [],
+    hasOutput: false,
+    preview: [],
+    waitReason: 'plan_review',
+    planVersion: 1,
+    callSummary: {
+      totalCalls: 2,
+      okCalls: 2,
+      errorCalls: 0,
+      unknownCalls: 0,
+      pendingCalls: 0,
+      byPurpose: { pre_read: 1, sample: 1 },
+      reportedInputTokens: 0,
+      reportedOutputTokens: 0,
+      estimatedInputTokens: 420,
+      estimatedOutputTokens: 210,
+      partialUsageCalls: 0,
+      unknownUsageCalls: 0,
+      totalLatencyMs: 320,
+    },
+  };
+  const completedTask: Task = {
+    ...waitingTask,
+    status: 'completed',
+    stage: '翻译完成',
+    done: 4,
+    hasOutput: true,
+    waitReason: '',
+    sourcePreservedCount: 1,
+  };
+  let approved = false;
+  let approveBody: any = null;
+  await page.route('**/api/tasks', (route) =>
+    route.fulfill({ json: [approved ? completedTask : waitingTask] }),
+  );
+  await page.route('**/api/tasks/wf-ui-1/plan', (route) =>
+    route.fulfill({
+      json: {
+        task: {
+          id: 'wf-ui-1',
+          name: 'chronicle.md',
+          status: 'waiting_for_user',
+          stage: '等待确认翻译策略与样章',
+          provider: waitingTask.config.provider,
+          language: 'Simplified Chinese',
+        },
+        workflowState: {
+          phase: 'plan_review',
+          waitReason: 'plan_review',
+          resumeStage: 'plan_review',
+          planVersion: 1,
+          candidatePlan: {
+            styleGuide: {
+              genre: 'Technical Chronicle',
+              tone: 'Clear',
+              register: 'Formal',
+              notes: ['Keep terminology consistent'],
+            },
+            glossary: [
+              {
+                source: 'Aether Core',
+                translations: ['以太核心'],
+                strict: true,
+              },
+            ],
+            sampledUnitIds: ['b0'],
+            samplePreview: [
+              {
+                id: 'b0',
+                source: 'Check the Aether Core.',
+                translation: '检查以太核心。',
+              },
+            ],
+            sampleStale: false,
+          },
+          approvedPlan: null,
+          callLimit: 50,
+          softTokenLimit: null,
+          updatedAt: now,
+        },
+      },
+    }),
+  );
+  await page.route('**/api/tasks/wf-ui-1/approve', (route) => {
+    approveBody = route.request().postDataJSON();
+    approved = true;
+    return route.fulfill({
+      json: { ok: true, alreadyApproved: false, planVersion: 1 },
+    });
+  });
+  await page.route('**/api/tasks/wf-ui-1/report', (route) =>
+    route.fulfill({
+      json: {
+        task: {
+          id: 'wf-ui-1',
+          name: 'chronicle.md',
+          ext: '.md',
+          status: 'completed',
+          stage: '翻译完成',
+          total: 4,
+          done: 4,
+          provider: completedTask.config.provider,
+          language: 'Simplified Chinese',
+          workflow: true,
+        },
+        coverage: {
+          translatedChars: 120,
+          totalChars: 160,
+          excludedChars: 0,
+          actualCoverage: 0.75,
+          sourcePreservedCount: 1,
+          skippedRefusalCount: 1,
+          repairedUnitsCount: 1,
+          warningsCount: 0,
+        },
+        preservedUnits: [
+          {
+            unit: 'b3',
+            disposition: 'skipped_refusal',
+            repairUsed: 0,
+            reason: 'SKIPPED_REFUSAL: 检测到模型拒答模板',
+            warnings: [],
+          },
+        ],
+        warningUnits: [],
+        callSummary: completedTask.callSummary,
+        workflowState: null,
+      },
+    }),
+  );
+
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await page.goto(url);
+  await expect(
+    page.locator('[data-testid=task-status][data-status=waiting_for_user]'),
+  ).toHaveText('待确认');
+  await expect(page.getByTestId('task-usage')).toContainText('估算用量');
+  await page
+    .getByRole('button', { name: '审阅策略并继续：chronicle.md', exact: true })
+    .click();
+  await expect(page.getByTestId('plan-review-dialog')).toBeVisible();
+  await page.locator('#plan-tone').fill('Crisp Technical');
+  await page.locator('#plan-api-key').fill('sk-modal-key');
+  await page.getByTestId('approve-plan-submit').click();
+  await expect.poll(() => approveBody).not.toBeNull();
+  expect(approveBody.planVersion).toBe(1);
+  expect(approveBody.styleGuide.tone).toBe('Crisp Technical');
+  expect(approveBody.apiKey).toBe('sk-modal-key');
+
+  await expect(page.getByTestId('source-preserved-warning')).toContainText(
+    '含原文保留，需复核',
+  );
+  await page
+    .getByRole('button', { name: '查看报告：chronicle.md', exact: true })
+    .click();
+  await expect(page.getByTestId('report-dialog')).toBeVisible();
+  await expect(page.getByTestId('estimated-usage-badge')).toContainText(
+    '估算用量',
+  );
+  await expect(page.getByTestId('preserved-unit-item')).toContainText(
+    'SKIPPED_REFUSAL',
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  expect(errors).toEqual([]);
+});

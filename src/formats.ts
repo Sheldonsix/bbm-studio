@@ -510,6 +510,7 @@ function epubDocument(input: Buffer): Document {
     'div',
     'section',
     'article',
+    'aside',
   ]);
   const excluded = new Set([
     'script',

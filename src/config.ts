@@ -68,6 +68,17 @@ function flag(value: unknown, fallback: boolean): boolean {
   if (typeof value !== 'boolean') throw new Error('开关参数必须为布尔值');
   return value;
 }
+export function optionalPositiveInt(
+  value: unknown,
+  name: string,
+  max: number,
+): number | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  const num = typeof value === 'number' ? value : Number(value);
+  if (!Number.isInteger(num) || num < 1 || num > max)
+    throw new Error(`${name}必须是 1 到 ${max} 之间的整数`);
+  return num;
+}
 export function providerConfig(input: unknown): ProviderConfig {
   if (!input || typeof input !== 'object' || Array.isArray(input))
     throw new Error('请配置翻译来源');
@@ -109,6 +120,12 @@ export function runConfig(input: unknown): RunConfig {
   const p = input as Record<string, unknown>;
   const language = text(p.language, '目标语言', 100);
   if (!language) throw new Error('请选择目标语言');
+  const callLimit = optionalPositiveInt(p.callLimit, '调用上限', 100000);
+  const softTokenLimit = optionalPositiveInt(
+    p.softTokenLimit,
+    '软用量阈值',
+    1000000000,
+  );
   return {
     provider: providerConfig(p.provider),
     language,
@@ -118,6 +135,9 @@ export function runConfig(input: unknown): RunConfig {
     context: flag(p.context, true),
     prompt: text(p.prompt, '风格要求', 8000),
     glossary: text(p.glossary, '术语表', 16000),
+    workflow: flag(p.workflow, false),
+    ...(callLimit !== undefined ? { callLimit } : {}),
+    ...(softTokenLimit !== undefined ? { softTokenLimit } : {}),
   };
 }
 export function apiKey(input: unknown): string {
