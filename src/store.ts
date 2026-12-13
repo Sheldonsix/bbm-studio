@@ -143,7 +143,7 @@ export class Store {
     const preserved = (
       this.db
         .prepare(
-          "SELECT COUNT(*) AS count FROM unit_states WHERE task=? AND disposition IN ('source_preserved','skipped_refusal')",
+          "SELECT COUNT(*) AS count FROM unit_states u JOIN results r ON r.task = u.task AND r.unit = u.unit WHERE u.task=? AND u.disposition IN ('source_preserved','skipped_refusal')",
         )
         .get(id) as { count: number }
     ).count;

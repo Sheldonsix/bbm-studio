@@ -335,6 +335,14 @@ export async function buildServer(options: {
       if (!task) return reply.code(404).send({ error: '任务不存在' });
       const body = (request.body ?? {}) as Record<string, unknown>;
       const key = apiKey(body.apiKey);
+      if (task.status === 'waiting_for_user') {
+        const idle = await tasks.awaitActiveExit(task.id);
+        if (!idle) {
+          return reply
+            .code(503)
+            .send({ error: '上一阶段任务正在收尾退出，请稍后再试' });
+        }
+      }
       const sourceBuf = await readFile(store.sourcePath(task.id));
       const outcome = approveWorkflowPlan(
         store,
@@ -348,19 +356,8 @@ export async function buildServer(options: {
         },
         sourceBuf,
       );
-      const latestTask = store.get(task.id);
-      const needsEnqueue =
-        !outcome.alreadyApproved || latestTask?.status === 'paused';
-      if (needsEnqueue) {
-        const idle = await tasks.awaitActiveExit(task.id);
-        if (!idle) {
-          return reply
-            .code(503)
-            .send({ error: '上一阶段任务正在收尾退出，请稍后再试' });
-        }
-        if (!tasks.isQueuedOrActive(task.id)) {
-          tasks.enqueue(task.id, key);
-        }
+      if (!outcome.alreadyApproved && !tasks.isQueuedOrActive(task.id)) {
+        tasks.enqueue(task.id, key);
       }
       return {
         ok: true,
@@ -419,12 +416,13 @@ export async function buildServer(options: {
       }
 
       const unitStates = [...unitStatesMap.values()];
-      const preservedUnits = unitStates.filter(
+      const committedUnitStates = unitStates.filter((u) => results.has(u.unit));
+      const preservedUnits = committedUnitStates.filter(
         (u) =>
           u.disposition === 'source_preserved' ||
           u.disposition === 'skipped_refusal',
       );
-      const skippedRefusalCount = unitStates.filter(
+      const skippedRefusalCount = committedUnitStates.filter(
         (u) => u.disposition === 'skipped_refusal',
       ).length;
       const repairedUnitsCount = unitStates.filter(
@@ -500,16 +498,16 @@ export async function buildServer(options: {
       if (task.status === 'waiting_for_user') {
         const wf = store.getWorkflowState(task.id);
         if (wf?.waitReason === 'limit_reached') {
-          adjustWorkflowLimitsForResume(store, task.id, {
-            callLimit: body.callLimit,
-            softTokenLimit: body.softTokenLimit,
-          });
           const idle = await tasks.awaitActiveExit(task.id);
           if (!idle) {
             return reply
               .code(503)
               .send({ error: `上一阶段任务正在收尾退出，请稍后再试` });
           }
+          adjustWorkflowLimitsForResume(store, task.id, {
+            callLimit: body.callLimit,
+            softTokenLimit: body.softTokenLimit,
+          });
           tasks.enqueue(task.id, key);
           return { ok: true };
         }

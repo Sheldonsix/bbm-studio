@@ -8,6 +8,7 @@ import test from 'node:test';
 import { buildServer } from '../src/server.js';
 import { Store } from '../src/store.js';
 import {
+  applyPlanToConfig,
   computeReuseFingerprint,
   adjustWorkflowLimitsForResume,
   assertValidStructure,
@@ -602,6 +603,214 @@ test('workflow resume at sample phase does not repeat pre_read and retries respe
   } finally {
     store.close();
     await new Promise<void>((r) => srv.close(() => r()));
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('applyPlanToConfig clears base glossary when approved glossary is empty', () => {
+  const cfg: RunConfig = {
+    provider: {
+      kind: 'openai',
+      baseUrl: 'http://127.0.0.1/v1',
+      model: 'm1',
+      binary: '',
+    },
+    language: 'Simplified Chinese',
+    bilingual: true,
+    trial: false,
+    classify: false,
+    context: true,
+    prompt: 'Keep concise',
+    glossary: 'Aether Core = 以太核心',
+    workflow: true,
+  };
+  const updated = applyPlanToConfig(cfg, {
+    styleGuide: { genre: 'Tech', tone: 'Clear', register: 'Formal', notes: [] },
+    glossary: [],
+  });
+  assert.equal(updated.glossary, '');
+});
+
+test('duplicate approve on manually paused task is idempotent and does not re-enqueue', async () => {
+  process.env.BBM_ADMIN_USERNAME = 'admin';
+  process.env.BBM_ADMIN_PASSWORD = 'password12345';
+  const dir = await mkdtemp(path.join(tmpdir(), 'bbm-wf-dup-paused-'));
+  let translateHits = 0;
+  let releaseTranslate: (() => void) | undefined;
+  let notifyTranslateStarted: (() => void) | undefined;
+  const translateStarted = new Promise<void>(
+    (r) => (notifyTranslateStarted = r),
+  );
+  const srv = http.createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const c of req) chunks.push(c as Buffer);
+    const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    const prompt: string =
+      body.messages?.find((m: any) => m.role === 'user')?.content || '';
+    if (prompt.includes('EXCERPTS:')) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          model: 'mock-workflow-v1',
+          choices: [
+            {
+              finish_reason: 'stop',
+              message: {
+                content: JSON.stringify({
+                  styleGuide: {
+                    genre: 'Tech',
+                    tone: 'Clear',
+                    register: 'Formal',
+                    notes: [],
+                  },
+                  glossary: [],
+                }),
+              },
+            },
+          ],
+          usage: { prompt_tokens: 10, completion_tokens: 10 },
+        }),
+      );
+      return;
+    }
+    if (prompt.includes('INPUT_SEGMENTS:')) {
+      translateHits++;
+      if (translateHits === 2) {
+        notifyTranslateStarted?.();
+        await new Promise<void>((r) => {
+          releaseTranslate = r;
+        });
+        if (res.writableEnded || req.destroyed) return;
+      }
+      const marker = 'INPUT_SEGMENTS:\n';
+      const segs = JSON.parse(
+        prompt.slice(prompt.indexOf(marker) + marker.length),
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          model: 'mock-workflow-v1',
+          choices: [
+            {
+              finish_reason: 'stop',
+              message: {
+                content: JSON.stringify({
+                  translations: segs.map((s: any) => ({
+                    id: s.id,
+                    text: `【译】${s.text}`,
+                  })),
+                }),
+              },
+            },
+          ],
+          usage: { prompt_tokens: 10, completion_tokens: 10 },
+        }),
+      );
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
+  const port = (srv.address() as any).port;
+  const app = await buildServer({ dataDir: dir });
+  try {
+    const headers = await loginApp(app);
+    const mp = buildMultipart(
+      'notes.txt',
+      'First segment.\n\nSecond segment.\n\nThird segment.',
+      {
+        provider: {
+          kind: 'openai',
+          baseUrl: `http://127.0.0.1:${port}/v1`,
+          model: 'mock-workflow-v1',
+          binary: '',
+        },
+        language: 'Simplified Chinese',
+        bilingual: true,
+        trial: false,
+        classify: false,
+        context: true,
+        prompt: '',
+        glossary: '',
+        workflow: true,
+      },
+    );
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/api/tasks',
+      headers: { ...headers, 'content-type': mp.contentType },
+      payload: mp.body,
+    });
+    const taskId = createRes.json().id;
+    await waitForStatus(app, headers, taskId, ['waiting_for_user']);
+
+    const planRes = await app.inject({
+      method: 'GET',
+      url: `/api/tasks/${taskId}/plan`,
+      headers,
+    });
+    const plan = planRes.json().workflowState.candidatePlan;
+    const editedGlossary = [
+      { source: 'First', translations: ['第一'], strict: true },
+    ];
+    const approve1 = await app.inject({
+      method: 'POST',
+      url: `/api/tasks/${taskId}/approve`,
+      headers,
+      payload: {
+        planVersion: 1,
+        styleGuide: plan.styleGuide,
+        glossary: editedGlossary,
+        apiKey: 'sk-test',
+      },
+    });
+    assert.equal(approve1.statusCode, 200);
+    assert.equal(approve1.json().alreadyApproved, false);
+
+    await translateStarted;
+    const stopRes = await app.inject({
+      method: 'POST',
+      url: `/api/tasks/${taskId}/stop`,
+      headers,
+      payload: {},
+    });
+    assert.equal(stopRes.statusCode, 200);
+    releaseTranslate?.();
+    const paused = await waitForStatus(app, headers, taskId, ['paused']);
+    assert.equal(paused.status, 'paused');
+
+    const hitsBeforeDuplicate = translateHits;
+    const approveDup = await app.inject({
+      method: 'POST',
+      url: `/api/tasks/${taskId}/approve`,
+      headers,
+      payload: {
+        planVersion: 1,
+        styleGuide: plan.styleGuide,
+        glossary: editedGlossary,
+        apiKey: 'sk-test',
+      },
+    });
+    assert.equal(approveDup.statusCode, 200);
+    assert.equal(approveDup.json().alreadyApproved, true);
+
+    await new Promise((r) => setTimeout(r, 150));
+    const listRes = await app.inject({
+      method: 'GET',
+      url: '/api/tasks',
+      headers,
+    });
+    const latest = listRes.json().find((t: any) => t.id === taskId);
+    assert.equal(latest.status, 'paused');
+    assert.equal(translateHits, hitsBeforeDuplicate);
+  } finally {
+    releaseTranslate?.();
+    await app.close();
+    await new Promise<void>((r) => {
+      srv.closeAllConnections?.();
+      srv.close(() => r());
+    });
     await rm(dir, { recursive: true, force: true });
   }
 });

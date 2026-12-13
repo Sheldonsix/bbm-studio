@@ -408,6 +408,8 @@ async function codex(
               inputTokens: estIn,
               outputTokens: estOut,
               usageSource: 'estimated',
+              estimatorVersion: ESTIMATOR_VERSION,
+              model: config.model || 'codex',
               finishReason: 'completed',
               errorCode: '',
             });

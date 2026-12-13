@@ -3,10 +3,10 @@
   "mode": "mock",
   "model": "eval-mock-v1",
   "nodeVersion": "v24.12.0",
-  "gitCommit": "0d2ca88",
+  "gitCommit": "b25ef89",
   "gitDirty": true,
   "manifestVersion": 2,
-  "runDate": "2026-12-12T13:59:56.026Z",
+  "runDate": "2026-12-13T08:16:24.301Z",
   "samples": [
     {
       "id": "chronicle-epub",
@@ -14,8 +14,8 @@
       "sha256": "ea730fd5bdfda5fbe3921cab7af75ba7a3b4c438e2d259723fd919b1050394a0",
       "status": "completed",
       "goldUnits": 7,
-      "translatedChars": 432,
-      "goldTotalChars": 432,
+      "translatedChars": 408,
+      "goldTotalChars": 408,
       "excludedChars": 114,
       "actualCoverage": 1,
       "sourcePreservedCount": 0,
@@ -37,14 +37,14 @@
         "estimatedOutputTokens": 0,
         "partialUsageCalls": 0,
         "unknownUsageCalls": 0,
-        "totalLatencyMs": 55,
+        "totalLatencyMs": 31,
         "byPurpose": {
           "classify": 1,
           "translate": 2
         }
       },
-      "tokensPer10kChars": 30648,
-      "elapsedMs": 145
+      "tokensPer10kChars": 32451,
+      "elapsedMs": 86
     },
     {
       "id": "guide-md",
@@ -52,8 +52,8 @@
       "sha256": "7e188a1442f1528ce2ba17e343510412e6c5d2217e8539504e09619039479168",
       "status": "completed",
       "goldUnits": 3,
-      "translatedChars": 162,
-      "goldTotalChars": 162,
+      "translatedChars": 120,
+      "goldTotalChars": 120,
       "excludedChars": 0,
       "actualCoverage": 1,
       "sourcePreservedCount": 0,
@@ -75,13 +75,13 @@
         "estimatedOutputTokens": 0,
         "partialUsageCalls": 0,
         "unknownUsageCalls": 0,
-        "totalLatencyMs": 10,
+        "totalLatencyMs": 5,
         "byPurpose": {
           "translate": 1
         }
       },
-      "tokensPer10kChars": 22407,
-      "elapsedMs": 45
+      "tokensPer10kChars": 30250,
+      "elapsedMs": 28
     },
     {
       "id": "dialogue-srt",
@@ -89,8 +89,8 @@
       "sha256": "12a7badb5825c8df99ae0df918fcb0116c6f0a2a9dfceb3af2dad3793f12acde",
       "status": "completed",
       "goldUnits": 2,
-      "translatedChars": 78,
-      "goldTotalChars": 78,
+      "translatedChars": 66,
+      "goldTotalChars": 66,
       "excludedChars": 0,
       "actualCoverage": 1,
       "sourcePreservedCount": 0,
@@ -112,13 +112,13 @@
         "estimatedOutputTokens": 0,
         "partialUsageCalls": 0,
         "unknownUsageCalls": 0,
-        "totalLatencyMs": 9,
+        "totalLatencyMs": 4,
         "byPurpose": {
           "translate": 1
         }
       },
-      "tokensPer10kChars": 32179,
-      "elapsedMs": 43
+      "tokensPer10kChars": 38030,
+      "elapsedMs": 24
     },
     {
       "id": "notes-txt",
@@ -149,13 +149,13 @@
         "estimatedOutputTokens": 0,
         "partialUsageCalls": 0,
         "unknownUsageCalls": 0,
-        "totalLatencyMs": 11,
+        "totalLatencyMs": 4,
         "byPurpose": {
           "translate": 1
         }
       },
       "tokensPer10kChars": 21446,
-      "elapsedMs": 50
+      "elapsedMs": 26
     }
   ],
   "aggregate": {

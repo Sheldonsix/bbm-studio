@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFile, chmod, readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { createTranslator } from '../src/providers.js';
+import { createTranslator, ESTIMATOR_VERSION } from '../src/providers.js';
+import type { CallFinishEvent } from '../src/types.js';
 import { baseConfig, mockApi, tempDir } from './helpers.js';
 
 test('Anthropic transport uses its own headers, handles thinking blocks and parses text', async () => {
@@ -64,16 +65,26 @@ for (const kind of ['codex', 'agy'] as const)
     { skip: process.platform === 'win32' },
     async () => {
       const binary = await mockBinary(kind);
+      const finished: CallFinishEvent[] = [];
       const translator = await createTranslator(
         { kind, binary: binary.file, baseUrl: '', model: '' },
         '',
         new AbortController().signal,
+        () => {},
+        {
+          onStart: () => 1,
+          onFinish: (_id, event) => finished.push(event),
+        },
       );
       try {
         assert.equal(
           await translator.ask('Translate this', 'No tools'),
           'mock translation',
         );
+        assert.equal(finished.length, 1);
+        assert.equal(finished[0].usageSource, 'estimated');
+        assert.equal(finished[0].estimatorVersion, ESTIMATOR_VERSION);
+        assert.equal(finished[0].model, kind);
         const { args, cwd } = JSON.parse(await readFile(binary.log, 'utf8'));
         assert(cwd.includes('bbm-studio-'));
         assert.notEqual(cwd, process.cwd());

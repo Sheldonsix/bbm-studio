@@ -345,7 +345,7 @@ export function applyPlanToConfig(
   return {
     ...base,
     prompt: styleParts.join('\n\n'),
-    glossary: glossaryText || base.glossary,
+    glossary: glossaryText,
   };
 }
 
@@ -823,6 +823,7 @@ ${JSON.stringify(sampled.excerpts)}`;
           glossary: candidateGlossary,
         });
         const sampleResp = new Map<string, string>();
+        const sampleRefusals = new Map<string, string>();
         const sampleRes = await askWithDetails(
           tr,
           translationPrompt(sampleTargets, candidateConfig, []),
@@ -838,14 +839,23 @@ ${JSON.stringify(sampled.excerpts)}`;
         );
         if (sampleRefusal) {
           // Refusal stop rule: never retry or split a refused sample batch.
-          for (const u of sampleTargets) sampleResp.set(u.id, u.text);
+          for (const u of sampleTargets) {
+            sampleResp.set(u.id, u.text);
+            sampleRefusals.set(u.id, sampleRefusal);
+          }
         } else {
           let parsedOk = false;
           try {
             const mapped = parseBatchShape(sampleRes.text, sampleTargets);
             for (const u of sampleTargets) {
               const txt = mapped.get(u.id)!;
-              sampleResp.set(u.id, detectRefusal('stop', txt) ? u.text : txt);
+              const unitRefusal = detectRefusal('stop', txt);
+              if (unitRefusal) {
+                sampleResp.set(u.id, u.text);
+                sampleRefusals.set(u.id, unitRefusal);
+              } else {
+                sampleResp.set(u.id, txt);
+              }
             }
             parsedOk = true;
           } catch (err) {
@@ -861,22 +871,42 @@ ${JSON.stringify(sampled.excerpts)}`;
                 SYSTEM,
                 { purpose: 'sample', unit: u.id },
               );
-              if (detectRefusal(singleRes.finishReason, singleRes.text)) {
+              const singleRefusal = detectRefusal(
+                singleRes.finishReason,
+                singleRes.text,
+              );
+              if (singleRefusal) {
                 sampleResp.set(u.id, u.text);
+                sampleRefusals.set(u.id, singleRefusal);
               } else {
                 const mapped = parseBatchShape(singleRes.text, [u]);
                 const txt = mapped.get(u.id)!;
-                sampleResp.set(u.id, detectRefusal('stop', txt) ? u.text : txt);
+                const unitRefusal = detectRefusal('stop', txt);
+                if (unitRefusal) {
+                  sampleResp.set(u.id, u.text);
+                  sampleRefusals.set(u.id, unitRefusal);
+                } else {
+                  sampleResp.set(u.id, txt);
+                }
               }
             }
           }
         }
-        assertValidStructure(task.ext, sampleResp.values());
-        samplePreview = sampleTargets.map((u) => ({
-          id: u.id,
-          source: u.text,
-          translation: sampleResp.get(u.id) || '',
-        }));
+        assertValidStructure(
+          task.ext,
+          sampleTargets
+            .filter((u) => !sampleRefusals.has(u.id))
+            .map((u) => sampleResp.get(u.id) || ''),
+        );
+        samplePreview = sampleTargets.map((u) => {
+          const refusalReason = sampleRefusals.get(u.id);
+          return {
+            id: u.id,
+            source: u.text,
+            translation: sampleResp.get(u.id) || '',
+            ...(refusalReason ? { refused: true, refusalReason } : {}),
+          };
+        });
       }
 
       const candidatePlan: WorkflowPlan = {
@@ -937,37 +967,62 @@ ${JSON.stringify(sampled.excerpts)}`;
       wf.approvedPlan.samplePreview.length
     ) {
       const unitById = new Map(units.map((u) => [u.id, u]));
-      const reusable = wf.approvedPlan.samplePreview
-        .map((s) => {
-          const u = unitById.get(s.id);
-          if (
-            !u ||
-            u.text !== s.source ||
-            !s.translation.trim() ||
-            results.has(s.id) ||
-            unitStates.has(s.id)
-          )
-            return null;
-          if (detectRefusal('stop', s.translation)) return null;
-          const qa = validateUnitTranslation({
-            source: u.text,
-            translation: s.translation,
-            targetLanguage: effectiveConfig.language,
-            ext: task.ext,
-            glossary: wf.approvedPlan!.glossary,
+      const reusableTranslated: {
+        id: string;
+        source: string;
+        translation: string;
+        warnings: string[];
+      }[] = [];
+      const reusableRefused: {
+        id: string;
+        source: string;
+        reason: string;
+      }[] = [];
+      for (const s of wf.approvedPlan.samplePreview) {
+        const u = unitById.get(s.id);
+        if (
+          !u ||
+          u.text !== s.source ||
+          results.has(s.id) ||
+          unitStates.has(s.id)
+        )
+          continue;
+        if (s.refused) {
+          reusableRefused.push({
+            id: s.id,
+            source: s.source,
+            reason:
+              s.refusalReason || 'SKIPPED_REFUSAL: 样章阶段触发内容安全拒答',
           });
-          if (qa.hardErrors.length > 0) return null;
-          return { ...s, warnings: qa.warnings };
-        })
-        .filter((x): x is NonNullable<typeof x> => Boolean(x));
-      if (reusable.length) {
-        assertValidStructure(
-          task.ext,
-          reusable.map((s) => s.translation),
-        );
+          continue;
+        }
+        if (!s.translation.trim() || detectRefusal('stop', s.translation))
+          continue;
+        const qa = validateUnitTranslation({
+          source: u.text,
+          translation: s.translation,
+          targetLanguage: effectiveConfig.language,
+          ext: task.ext,
+          glossary: wf.approvedPlan!.glossary,
+        });
+        if (qa.hardErrors.length > 0) continue;
+        reusableTranslated.push({
+          id: s.id,
+          source: s.source,
+          translation: s.translation,
+          warnings: qa.warnings,
+        });
+      }
+      if (reusableTranslated.length || reusableRefused.length) {
+        if (reusableTranslated.length) {
+          assertValidStructure(
+            task.ext,
+            reusableTranslated.map((s) => s.translation),
+          );
+        }
         store.db.exec('BEGIN IMMEDIATE');
         try {
-          for (const s of reusable) {
+          for (const s of reusableTranslated) {
             store.saveResult(id, s.id, s.source, s.translation);
             store.saveUnitState(id, s.id, {
               disposition: 'translated',
@@ -976,8 +1031,17 @@ ${JSON.stringify(sampled.excerpts)}`;
               warnings: s.warnings,
             });
           }
+          for (const s of reusableRefused) {
+            store.saveResult(id, s.id, s.source, s.source);
+            store.saveUnitState(id, s.id, {
+              disposition: 'skipped_refusal',
+              repairUsed: 0,
+              reason: s.reason,
+              warnings: [],
+            });
+          }
           store.db.exec('COMMIT');
-          for (const s of reusable) {
+          for (const s of reusableTranslated) {
             results.set(s.id, s.translation);
             unitStates.set(s.id, {
               task: id,
@@ -986,6 +1050,18 @@ ${JSON.stringify(sampled.excerpts)}`;
               repairUsed: 0,
               reason: '',
               warnings: s.warnings,
+              updatedAt: new Date().toISOString(),
+            });
+          }
+          for (const s of reusableRefused) {
+            results.set(s.id, s.source);
+            unitStates.set(s.id, {
+              task: id,
+              unit: s.id,
+              disposition: 'skipped_refusal',
+              repairUsed: 0,
+              reason: s.reason,
+              warnings: [],
               updatedAt: new Date().toISOString(),
             });
           }
@@ -1218,6 +1294,18 @@ ${JSON.stringify(sampled.excerpts)}`;
               qa.warnings,
             );
             continue;
+          }
+          const currentWf = store.getWorkflowState(id) ?? wf;
+          const limBeforeRepair = isLimitReached(store, id, currentWf);
+          if (limBeforeRepair.reached) {
+            pauseForLimit(
+              store,
+              id,
+              currentWf,
+              'translating',
+              limBeforeRepair.reason,
+            );
+            return;
           }
           const pendingReason = '修复中：' + qa.hardErrors.join('；');
           store.saveUnitState(id, unit.id, {

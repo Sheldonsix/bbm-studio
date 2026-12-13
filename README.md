@@ -73,20 +73,20 @@
 
 ### 常用命令速查
 
-| 命令                                       | 说明                                                                             |
-| ------------------------------------------ | -------------------------------------------------------------------------------- |
-| `npm ci`                                   | 安装依赖                                                                         |
-| `npm run dev`                              | 先构建前端，再监听后端源码变更                                                   |
-| `npm run dev:web`                          | 启动 Vite 前端热更新（另开终端运行，自动将 `/api` 转发至 3268 端口）             |
-| `npm run build`                            | 构建后端 `dist/` 与前端 `web-dist/`                                              |
-| `npm start`                                | 启动正式服务（由 Fastify 直接托管 `web-dist/`，无需运行 Vite）                   |
-| `npm run format`                           | 使用 Prettier 格式化项目文件                                                     |
-| `npm run format:check`                     | 检查代码与文档格式是否符合 Prettier 规范                                         |
-| `npm run check`                            | 前后端 TypeScript 类型检查                                                       |
-| `npm test`                                 | 构建并运行后端自动化测试（本机模拟提供商，不消耗付费额度）                       |
-| `npm run test:ui`                          | 构建并运行 Playwright 浏览器测试（首次需执行 `npx playwright install chromium`） |
-| `npm run package`                          | 构建当前平台的独立分发目录到 `release/`                                          |
-| `node scripts/eval-workflow.mjs --group <A | B                                                                                | C>` | 运行离线确定性 A/B/C 工作流评测并输出报告到 `eval/results/` |
+| 命令                                             | 说明                                                                             |
+| ------------------------------------------------ | -------------------------------------------------------------------------------- |
+| `npm ci`                                         | 安装依赖                                                                         |
+| `npm run dev`                                    | 先构建前端，再监听后端源码变更                                                   |
+| `npm run dev:web`                                | 启动 Vite 前端热更新（另开终端运行，自动将 `/api` 转发至 3268 端口）             |
+| `npm run build`                                  | 构建后端 `dist/` 与前端 `web-dist/`                                              |
+| `npm start`                                      | 启动正式服务（由 Fastify 直接托管 `web-dist/`，无需运行 Vite）                   |
+| `npm run format`                                 | 使用 Prettier 格式化项目文件                                                     |
+| `npm run format:check`                           | 检查代码与文档格式是否符合 Prettier 规范                                         |
+| `npm run check`                                  | 前后端 TypeScript 类型检查                                                       |
+| `npm test`                                       | 构建并运行后端自动化测试（本机模拟提供商，不消耗付费额度）                       |
+| `npm run test:ui`                                | 构建并运行 Playwright 浏览器测试（首次需执行 `npx playwright install chromium`） |
+| `npm run package`                                | 构建当前平台的独立分发目录到 `release/`                                          |
+| `node scripts/eval-workflow.mjs --group <A/B/C>` | 运行离线确定性 A/B/C 工作流评测并输出报告到 `eval/results/`                      |
 
 ### 常用环境变量与参数
 

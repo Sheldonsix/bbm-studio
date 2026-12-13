@@ -142,7 +142,13 @@ export interface WorkflowPlan {
   styleGuide: StyleGuide;
   glossary: GlossaryRule[];
   sampledUnitIds: string[];
-  samplePreview: { id: string; source: string; translation: string }[];
+  samplePreview: {
+    id: string;
+    source: string;
+    translation: string;
+    refused?: boolean;
+    refusalReason?: string;
+  }[];
   sampleStale?: boolean;
 }
 export interface WorkflowStateRecord {

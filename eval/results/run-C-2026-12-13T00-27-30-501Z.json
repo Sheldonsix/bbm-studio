@@ -1,0 +1,173 @@
+{
+  "group": "C",
+  "mode": "mock",
+  "model": "eval-mock-v1",
+  "nodeVersion": "v24.12.0",
+  "gitCommit": "0d2ca88",
+  "gitDirty": true,
+  "manifestVersion": 2,
+  "runDate": "2026-12-13T00:27:30.501Z",
+  "samples": [
+    {
+      "id": "chronicle-epub",
+      "ext": ".epub",
+      "sha256": "ea730fd5bdfda5fbe3921cab7af75ba7a3b4c438e2d259723fd919b1050394a0",
+      "status": "completed",
+      "goldUnits": 7,
+      "translatedChars": 408,
+      "goldTotalChars": 408,
+      "excludedChars": 114,
+      "actualCoverage": 1,
+      "sourcePreservedCount": 0,
+      "glossary": {
+        "applicable": 12,
+        "matched": 12,
+        "rate": 1
+      },
+      "structurePass": true,
+      "calls": {
+        "totalCalls": 4,
+        "okCalls": 4,
+        "errorCalls": 0,
+        "unknownCalls": 0,
+        "pendingCalls": 0,
+        "reportedInputTokens": 1609,
+        "reportedOutputTokens": 649,
+        "estimatedInputTokens": 0,
+        "estimatedOutputTokens": 0,
+        "partialUsageCalls": 0,
+        "unknownUsageCalls": 0,
+        "totalLatencyMs": 51,
+        "byPurpose": {
+          "classify": 1,
+          "pre_read": 1,
+          "sample": 1,
+          "translate": 1
+        }
+      },
+      "tokensPer10kChars": 55343,
+      "elapsedMs": 210
+    },
+    {
+      "id": "guide-md",
+      "ext": ".md",
+      "sha256": "7e188a1442f1528ce2ba17e343510412e6c5d2217e8539504e09619039479168",
+      "status": "completed",
+      "goldUnits": 3,
+      "translatedChars": 120,
+      "goldTotalChars": 120,
+      "excludedChars": 0,
+      "actualCoverage": 1,
+      "sourcePreservedCount": 0,
+      "glossary": {
+        "applicable": 2,
+        "matched": 2,
+        "rate": 1
+      },
+      "structurePass": true,
+      "calls": {
+        "totalCalls": 2,
+        "okCalls": 2,
+        "errorCalls": 0,
+        "unknownCalls": 0,
+        "pendingCalls": 0,
+        "reportedInputTokens": 611,
+        "reportedOutputTokens": 387,
+        "estimatedInputTokens": 0,
+        "estimatedOutputTokens": 0,
+        "partialUsageCalls": 0,
+        "unknownUsageCalls": 0,
+        "totalLatencyMs": 13,
+        "byPurpose": {
+          "pre_read": 1,
+          "sample": 1
+        }
+      },
+      "tokensPer10kChars": 83167,
+      "elapsedMs": 100
+    },
+    {
+      "id": "dialogue-srt",
+      "ext": ".srt",
+      "sha256": "12a7badb5825c8df99ae0df918fcb0116c6f0a2a9dfceb3af2dad3793f12acde",
+      "status": "completed",
+      "goldUnits": 2,
+      "translatedChars": 66,
+      "goldTotalChars": 66,
+      "excludedChars": 0,
+      "actualCoverage": 1,
+      "sourcePreservedCount": 0,
+      "glossary": {
+        "applicable": 3,
+        "matched": 3,
+        "rate": 1
+      },
+      "structurePass": true,
+      "calls": {
+        "totalCalls": 2,
+        "okCalls": 2,
+        "errorCalls": 0,
+        "unknownCalls": 0,
+        "pendingCalls": 0,
+        "reportedInputTokens": 519,
+        "reportedOutputTokens": 318,
+        "estimatedInputTokens": 0,
+        "estimatedOutputTokens": 0,
+        "partialUsageCalls": 0,
+        "unknownUsageCalls": 0,
+        "totalLatencyMs": 15,
+        "byPurpose": {
+          "pre_read": 1,
+          "sample": 1
+        }
+      },
+      "tokensPer10kChars": 126818,
+      "elapsedMs": 92
+    },
+    {
+      "id": "notes-txt",
+      "ext": ".txt",
+      "sha256": "18216e0ad94a6a5b681e0c27b9c7da4823489417e79ac8084a72b30e61b79b85",
+      "status": "completed",
+      "goldUnits": 3,
+      "translatedChars": 166,
+      "goldTotalChars": 166,
+      "excludedChars": 0,
+      "actualCoverage": 1,
+      "sourcePreservedCount": 0,
+      "glossary": {
+        "applicable": 4,
+        "matched": 4,
+        "rate": 1
+      },
+      "structurePass": true,
+      "calls": {
+        "totalCalls": 2,
+        "okCalls": 2,
+        "errorCalls": 0,
+        "unknownCalls": 0,
+        "pendingCalls": 0,
+        "reportedInputTokens": 614,
+        "reportedOutputTokens": 380,
+        "estimatedInputTokens": 0,
+        "estimatedOutputTokens": 0,
+        "partialUsageCalls": 0,
+        "unknownUsageCalls": 0,
+        "totalLatencyMs": 17,
+        "byPurpose": {
+          "pre_read": 1,
+          "sample": 1
+        }
+      },
+      "tokensPer10kChars": 59880,
+      "elapsedMs": 99
+    }
+  ],
+  "aggregate": {
+    "sampleCount": 4,
+    "allStructurePass": true,
+    "avgCoverage": 1,
+    "avgGlossaryConsistency": 1,
+    "totalCalls": 10
+  }
+}

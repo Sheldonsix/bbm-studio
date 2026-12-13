@@ -393,6 +393,11 @@ export function PlanReviewModal({
                       )}
                     >
                       <div className={tw('text-muted')}>{clean(s.source)}</div>
+                      {s.refused && (
+                        <div className={tw('mt-1 text-[#7c5b1f]')}>
+                          （样章触发内容安全拒答，将保留原文）
+                        </div>
+                      )}
                       <div className={tw('mt-1 text-[#405d43]')}>
                         {clean(s.translation)}
                       </div>
