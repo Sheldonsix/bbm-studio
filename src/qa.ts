@@ -140,24 +140,18 @@ export function repairUnitPrompt(
   hardErrors: string[],
   config: RunConfig,
 ): string {
-  return `Fix the translation for this single segment into ${config.language}. Do not change the segment ID. Preserve all ⟦BBM…⟧ inline markers in exact order, preserve line-break rules, and strictly follow any locked terminology.
-
-Detected issues to fix:\n- ${hardErrors.join('\n- ')}
-${
-  config.prompt
-    ? `Style instructions: ${config.prompt}
-`
-    : ''
-}${
+  return [
+    `Fix the translation for this single segment into ${config.language}. Do not change the segment ID. Preserve all ⟦BBM…⟧ inline markers in exact order, preserve line-break rules, and strictly follow any locked terminology.`,
+    `Detected issues to fix:\n- ${hardErrors.join('\n- ')}`,
+    config.prompt ? `Style instructions: ${config.prompt}` : '',
     config.glossary
-      ? `Terminology (source = translation):
-${config.glossary}
-`
-      : ''
-  }Previous candidate translation:
-${badTranslation}
-
-Return exactly {"translations":[{"id":"${unit.id}","text":"repaired translation"}]}.
-INPUT_SEGMENT:
-${JSON.stringify({ id: unit.id, text: unit.text })}`;
+      ? `Terminology (source = translation):\n${config.glossary}`
+      : '',
+    `Previous candidate translation:\n${badTranslation}`,
+    `Return exactly {"translations":[{"id":"${unit.id}","text":"repaired translation"}]}.`,
+    'INPUT_SEGMENT:',
+    JSON.stringify({ id: unit.id, text: unit.text }),
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
