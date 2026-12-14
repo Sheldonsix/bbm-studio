@@ -20,7 +20,9 @@ export function ConfirmDialog({
       dialog.returnValue = '';
       dialog.showModal();
     }
-    if (!value && dialog.open) dialog.close();
+    if (!value && dialog.open) {
+      dialog.close();
+    }
   }, [value]);
   return (
     <dialog

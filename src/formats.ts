@@ -17,23 +17,27 @@ export function assertMarkers(source: string, translation: string): void {
   if (
     JSON.stringify(source.match(markerPattern) || []) !==
     JSON.stringify(translation.match(markerPattern) || [])
-  )
+  ) {
     throw new Error('译文的格式标记缺失或顺序变化，已保留进度，请重试');
+  }
 }
 export function parseDocument(input: Buffer, ext: string): Document {
   let doc: Document;
-  if (ext === '.epub') doc = epubDocument(input);
-  else {
+  if (ext === '.epub') {
+    doc = epubDocument(input);
+  } else {
     let text: string;
     try {
       text = new TextDecoder('utf-8', { fatal: true }).decode(input);
     } catch {
       throw new Error('文本文件必须使用 UTF-8 编码，请转换编码后重试');
     }
-    if (text.includes('\0'))
+    if (text.includes('\0')) {
       throw new Error('文件包含二进制内容，无法作为文本读取');
-    if (text.includes('⟦BBM'))
+    }
+    if (text.includes('⟦BBM')) {
       throw new Error('原文包含保留的格式标记 ⟦BBM，请先替换');
+    }
     const bom = input.subarray(0, 3).equals(Buffer.from([239, 187, 191]))
       ? '\uFEFF'
       : '';
@@ -47,9 +51,12 @@ export function parseDocument(input: Buffer, ext: string): Document {
     doc.render = (...args) =>
       Buffer.concat([Buffer.from(bom), render(...args)]);
   }
-  if (!doc.units.length) throw new Error('文件中没有可翻译的正文');
-  if (doc.units.length > 50000)
+  if (!doc.units.length) {
+    throw new Error('文件中没有可翻译的正文');
+  }
+  if (doc.units.length > 50000) {
     throw new Error('文件超过 50,000 个翻译片段，请拆分后重试');
+  }
   return doc;
 }
 
@@ -60,8 +67,9 @@ interface Edit {
 }
 function editSource(source: string, edits: Edit[]): string {
   let output = source;
-  for (const edit of edits.sort((a, b) => b.start - a.start))
+  for (const edit of edits.sort((a, b) => b.start - a.start)) {
     output = output.slice(0, edit.start) + edit.text + output.slice(edit.end);
+  }
   return output;
 }
 function protect(
@@ -74,8 +82,11 @@ function protect(
   const spans: [number, number][] = [];
   for (const span of sorted) {
     const last = spans.at(-1);
-    if (!last || span[0] >= last[1]) spans.push(span);
-    else if (span[1] > last[1]) last[1] = span[1];
+    if (!last || span[0] >= last[1]) {
+      spans.push(span);
+    } else if (span[1] > last[1]) {
+      last[1] = span[1];
+    }
   }
   const originals = spans.map(([start, end]) => source.slice(start, end));
   const text = editSource(
@@ -111,9 +122,12 @@ function spans(text: string, limit = 2400): [number, number][] {
       if (stop < end) {
         const tail = text.slice(start, stop);
         const breakAt = [...tail.matchAll(/[。！？.!?]\s|\n|\s/g)].at(-1);
-        if (breakAt && breakAt.index! > limit / 2)
+        if (breakAt && breakAt.index! > limit / 2) {
           stop = start + breakAt.index! + breakAt[0].length;
-        if (/[\uD800-\uDBFF]/.test(text[stop - 1])) stop--;
+        }
+        if (/[\uD800-\uDBFF]/.test(text[stop - 1])) {
+          stop--;
+        }
       }
       result.push([start, stop]);
       start = stop;
@@ -168,14 +182,19 @@ function srtDocument(source: string): Document {
     /[^\r\n]+(?:\r?\n(?![ \t]*\r?\n)[^\r\n]+)*/g,
   )) {
     const block = match[0];
-    if (!block.trim()) continue;
+    if (!block.trim()) {
+      continue;
+    }
     const head = block.match(
       /^\s*\d+[ \t]*\r?\n\d{2,}:\d{2}:\d{2},\d{3} --> \d{2,}:\d{2}:\d{2},\d{3}[^\r\n]*\r?\n/,
     );
-    if (!head)
+    if (!head) {
       throw new Error('SRT 格式不正确：每条字幕需要序号、时间轴和正文');
+    }
     const body = block.slice(head[0].length);
-    if (body.length > 10000) throw new Error('单条字幕过长，请检查字幕格式');
+    if (body.length > 10000) {
+      throw new Error('单条字幕过长，请检查字幕格式');
+    }
     const intervals: [number, number][] = [
       ...body.matchAll(/<[^>]+>|\{[^}]*\}|\r?\n/g),
     ].map((m) => [m.index!, m.index! + m[0].length]);
@@ -201,7 +220,9 @@ function srtDocument(source: string): Document {
           source,
           blocks.flatMap((b) => {
             const translated = results.get(b.unit.id);
-            if (translated === undefined) return [];
+            if (translated === undefined) {
+              return [];
+            }
             const restored = b.restore(translated).replace(/\r?\n/g, newline);
             return [
               {
@@ -249,14 +270,18 @@ function markdownDocument(source: string): Document {
     ) {
       const start = node.children[0].position?.start.offset;
       const end = node.children.at(-1)?.position?.end.offset;
-      if (start === undefined || end === undefined) return;
+      if (start === undefined || end === undefined) {
+        return;
+      }
       const blockStart = start;
       const body = source.slice(start, end);
       const intervals: [number, number][] = [];
       function inline(child: MdNode): void {
         const s = child.position?.start.offset;
         const e = child.position?.end.offset;
-        if (s === undefined || e === undefined) return;
+        if (s === undefined || e === undefined) {
+          return;
+        }
         if (
           [
             'inlineCode',
@@ -266,9 +291,9 @@ function markdownDocument(source: string): Document {
             'footnoteReference',
             'break',
           ].includes(child.type)
-        )
+        ) {
           intervals.push([s - blockStart, e - blockStart]);
-        else if (child.children?.length) {
+        } else if (child.children?.length) {
           const first = child.children[0].position?.start.offset ?? s;
           const last = child.children.at(-1)?.position?.end.offset ?? e;
           intervals.push(
@@ -281,14 +306,18 @@ function markdownDocument(source: string): Document {
       node.children.forEach(inline);
       for (const match of body.matchAll(
         /\r?\n[ \t>]*|\\[!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~]/g,
-      ))
+      )) {
         intervals.push([match.index!, match.index! + match[0].length]);
+      }
       const masked = protect(body, intervals);
-      if (!/[\p{L}\p{N}]/u.test(masked.text.replace(markerPattern, ''))) return;
-      if (body.length > 16000)
+      if (!/[\p{L}\p{N}]/u.test(masked.text.replace(markerPattern, ''))) {
+        return;
+      }
+      if (body.length > 16000) {
         throw new Error(
           `Markdown 第 ${node.position?.start.line} 行段落过长，请拆分段落`,
         );
+      }
       const prefix = source.slice(
         source.lastIndexOf('\n', start - 1) + 1,
         start,
@@ -311,8 +340,9 @@ function markdownDocument(source: string): Document {
       });
       return;
     }
-    if (!['code', 'html', 'yaml', 'toml', 'definition'].includes(node.type))
+    if (!['code', 'html', 'yaml', 'toml', 'definition'].includes(node.type)) {
       node.children?.forEach(visit);
+    }
   }
   visit(tree);
   return {
@@ -325,14 +355,18 @@ function markdownDocument(source: string): Document {
           source,
           blocks.flatMap((b) => {
             const value = results.get(b.unit.id);
-            if (value === undefined) return [];
+            if (value === undefined) {
+              return [];
+            }
             let translated = b.restore(value);
-            if (b.type === 'tableCell')
+            if (b.type === 'tableCell') {
               translated = translated
                 .replace(/(?<!\\)\|/g, '\\|')
                 .replace(/\r?\n/g, '<br />');
-            if (!bilingual)
+            }
+            if (!bilingual) {
               return [{ start: b.start, end: b.end, text: translated }];
+            }
             const separator =
               b.type === 'tableCell'
                 ? '<br />'
@@ -368,13 +402,15 @@ function zipPath(base: string, href: string): string {
     decoded.includes('\\') ||
     decoded.startsWith('/') ||
     /^[a-z]+:/i.test(decoded)
-  )
+  ) {
     throw new Error('EPUB 包含不安全的资源路径');
+  }
   const result = path.posix.normalize(
     path.posix.join(path.posix.dirname(base), decoded),
   );
-  if (result.startsWith('../') || result === '..')
+  if (result.startsWith('../') || result === '..') {
     throw new Error('EPUB 资源路径超出书籍范围');
+  }
   return result;
 }
 function langCode(language: string): string {
@@ -401,14 +437,16 @@ function epubDocument(input: Buffer): Document {
   const files = unzipSync(input, {
     filter: (file) => {
       size += file.originalSize;
-      if (++entries > 20000 || size > 256 * 1024 * 1024)
+      if (++entries > 20000 || size > 256 * 1024 * 1024) {
         throw new Error('EPUB 解压后过大，最多支持 256 MB、20,000 个资源');
+      }
       if (
         file.name.includes('\\') ||
         file.name.startsWith('/') ||
         file.name.split('/').includes('..')
-      )
+      ) {
         throw new Error('EPUB 包含不安全的压缩路径');
+      }
       return true;
     },
   });
@@ -416,14 +454,16 @@ function epubDocument(input: Buffer): Document {
     !files['mimetype'] ||
     strFromU8(files['mimetype']).trim() !== 'application/epub+zip' ||
     !files['META-INF/container.xml']
-  )
+  ) {
     throw new Error('文件不是有效的 EPUB');
+  }
   if (
     ['META-INF/rights.xml', 'META-INF/license.lcpl', 'META-INF/sinf.xml'].some(
       (name) => files[name],
     )
-  )
+  ) {
     throw new Error('此 EPUB 带有 DRM，无法翻译');
+  }
   const fontAlgorithms = [
     'http://www.idpf.org/2008/embedding',
     'http://ns.adobe.com/pdf/enc#RC',
@@ -438,8 +478,9 @@ function epubDocument(input: Buffer): Document {
       methods
         .toArray()
         .some((el) => !fontAlgorithms.includes(enc(el).attr('Algorithm') || ''))
-    )
+    ) {
       throw new Error('此 EPUB 含有加密内容，无法翻译');
+    }
   }
   const container = load(strFromU8(files['META-INF/container.xml']), {
     xml: true,
@@ -447,8 +488,9 @@ function epubDocument(input: Buffer): Document {
   const opfPath = localElements(container, 'rootfile')
     .first()
     .attr('full-path');
-  if (!opfPath || !files[opfPath])
+  if (!opfPath || !files[opfPath]) {
     throw new Error('EPUB 缺少有效的 OPF 包文件');
+  }
   const opf = load(strFromU8(files[opfPath]), { xml: true });
   const manifest = new Map(
     localElements(opf, 'item')
@@ -456,7 +498,9 @@ function epubDocument(input: Buffer): Document {
       .map((el) => [opf(el).attr('id'), el]),
   );
   const spine = localElements(opf, 'itemref').toArray();
-  if (!spine.length) throw new Error('EPUB 没有阅读顺序');
+  if (!spine.length) {
+    throw new Error('EPUB 没有阅读顺序');
+  }
   const hiddenClasses = new Set<string>();
   const visibleClasses = new Set<string>();
   const css = Object.entries(files)
@@ -466,22 +510,27 @@ function epubDocument(input: Buffer): Document {
     .replace(/\/\*[\s\S]*?\*\//g, '');
   // shortcut: uncertain cascades stay translatable; use a full CSS cascade if precise conditional visibility becomes necessary.
   if (!/@(?:media|supports|container|layer|import)\b/.test(css)) {
-    for (const rule of css.matchAll(/([^{}]+)\{([^{}]*)\}/g))
+    for (const rule of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       if (
         /\b(?:display|visibility)\s*:\s*(?!none\b|hidden\b|collapse\b)[\w-]+/i.test(
           rule[2],
         )
       ) {
-        for (const match of rule[1].matchAll(/\.([\w-]+)/g))
+        for (const match of rule[1].matchAll(/\.([\w-]+)/g)) {
           visibleClasses.add(match[1]);
+        }
       }
-    for (const rule of css.matchAll(/([^{}]+)\{([^{}]*)\}/g))
+    }
+    for (const rule of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       if (/\bdisplay\s*:\s*none\b|\bvisibility\s*:\s*hidden\b/i.test(rule[2])) {
         for (const selector of rule[1].split(',')) {
           const m = selector.trim().match(/^\.([\w-]+)$/);
-          if (m) hiddenClasses.add(m[1]);
+          if (m) {
+            hiddenClasses.add(m[1]);
+          }
         }
       }
+    }
   }
   const docs: { file: string; $: CheerioAPI }[] = [];
   const blocks: {
@@ -526,17 +575,31 @@ function epubDocument(input: Buffer): Document {
   ]);
   for (const ref of spine) {
     const item = manifest.get(opf(ref).attr('idref'));
-    if (!item) throw new Error('EPUB 阅读顺序引用了不存在的章节');
-    if (opf(item).attr('properties')?.split(/\s+/).includes('nav')) continue;
+    if (!item) {
+      throw new Error('EPUB 阅读顺序引用了不存在的章节');
+    }
+    if (opf(item).attr('properties')?.split(/\s+/).includes('nav')) {
+      continue;
+    }
     const href = opf(item).attr('href');
-    if (!href) throw new Error('EPUB 章节缺少路径');
+    if (!href) {
+      throw new Error('EPUB 章节缺少路径');
+    }
     const file = zipPath(opfPath, href);
-    if (seen.has(file)) continue;
+    if (seen.has(file)) {
+      continue;
+    }
     seen.add(file);
-    if (opf(item).attr('media-type') !== 'application/xhtml+xml') continue;
-    if (!files[file]) throw new Error(`EPUB 缺少章节：${file}`);
+    if (opf(item).attr('media-type') !== 'application/xhtml+xml') {
+      continue;
+    }
+    if (!files[file]) {
+      throw new Error(`EPUB 缺少章节：${file}`);
+    }
     const xml = strFromU8(files[file]);
-    if (xml.includes('⟦BBM')) throw new Error('原文包含保留的格式标记 ⟦BBM');
+    if (xml.includes('⟦BBM')) {
+      throw new Error('原文包含保留的格式标记 ⟦BBM');
+    }
     const $ = load(xml, { xml: true });
     docs.push({ file, $ });
     const hidden = (el: Element): boolean => {
@@ -565,17 +628,23 @@ function epubDocument(input: Buffer): Document {
       }
       function serialize(child: AnyNode): string {
         if (child.type === 'text') {
-          if (child.data.includes('⟦BBM'))
+          if (child.data.includes('⟦BBM')) {
             throw new Error('原文包含保留的格式标记 ⟦BBM');
+          }
           return child.data;
         }
-        if (child.type !== 'tag') return marker($.xml(child));
+        if (child.type !== 'tag') {
+          return marker($.xml(child));
+        }
         const el = child as Element;
         const tag = el.name.split(':').at(-1)!;
-        if (hidden(el) || ['img', 'br', 'hr', 'sup', 'wbr'].includes(tag))
+        if (hidden(el) || ['img', 'br', 'hr', 'sup', 'wbr'].includes(tag)) {
           return marker($.xml(el));
+        }
         const shell = $.xml(el);
-        if (!el.children.length) return marker(shell);
+        if (!el.children.length) {
+          return marker(shell);
+        }
         const opening = shell.slice(0, shell.indexOf('>') + 1);
         const closing = shell.slice(shell.lastIndexOf('</'));
         return (
@@ -585,9 +654,12 @@ function epubDocument(input: Buffer): Document {
         );
       }
       const text = node.children.map(serialize).join('');
-      if (!/[\p{L}]/u.test(text.replace(markerPattern, ''))) return;
-      if (text.length > 24000)
+      if (!/[\p{L}]/u.test(text.replace(markerPattern, ''))) {
+        return;
+      }
+      if (text.length > 24000) {
         throw new Error(`EPUB 章节 ${file} 的单段过长，请先整理正文结构`);
+      }
       const group = `${node.name}.${($(node).attr('class') || '').split(/\s+/).filter(Boolean).sort().join('.')}`;
       const unit = makeUnit(text, `${file}:${blocks.length}`, file, group);
       const candidate = candidates.get(group) || {
@@ -596,10 +668,11 @@ function epubDocument(input: Buffer): Document {
         samples: [],
       };
       candidate.count++;
-      if (candidate.samples.length < 3)
+      if (candidate.samples.length < 3) {
         candidate.samples.push(
           text.replace(markerPattern, '').trim().slice(0, 180),
         );
+      }
       candidates.set(group, candidate);
       blocks.push({
         $,
@@ -613,7 +686,9 @@ function epubDocument(input: Buffer): Document {
       });
     }
     function walk(node: Element): void {
-      if (hidden(node)) return;
+      if (hidden(node)) {
+        return;
+      }
       const tag = node.name.split(':').at(-1)!;
       if (blockTags.has(tag) && !hasBlock(node)) {
         add(node);
@@ -631,7 +706,9 @@ function epubDocument(input: Buffer): Document {
         ) {
           const wrapper = $('<span data-bbm-owner="true"/>')[0] as Element;
           $(run[0]).before(wrapper);
-          for (const n of run) $(wrapper).append(n);
+          for (const n of run) {
+            $(wrapper).append(n);
+          }
           add(wrapper);
         }
         run = [];
@@ -645,7 +722,9 @@ function epubDocument(input: Buffer): Document {
           walk(child);
         } else if (child.type === 'tag' && hidden(child)) {
           flush();
-        } else run.push(child);
+        } else {
+          run.push(child);
+        }
       }
       flush();
     }
@@ -660,8 +739,9 @@ function epubDocument(input: Buffer): Document {
           opf(el).attr('property') === 'rendition:layout' &&
           opf(el).text() === 'pre-paginated',
       )
-  )
+  ) {
     warnings.push('此书使用固定版式；译文可能超出原有文本框，请检查阅读效果。');
+  }
   return {
     units: blocks.map((b) => b.unit),
     candidates: [...candidates.values()],
@@ -677,7 +757,9 @@ function epubDocument(input: Buffer): Document {
       try {
         for (const block of blocks) {
           const value = results.get(block.unit.id);
-          if (value === undefined) continue;
+          if (value === undefined) {
+            continue;
+          }
           const { $, node } = block;
           // Escape translated text before restoring the trusted source markup.
           const escaped = value
@@ -709,27 +791,32 @@ function epubDocument(input: Buffer): Document {
               ['td', 'th', 'li', 'dt', 'dd'].includes(
                 node.name.split(':').at(-1)!,
               )
-            )
+            ) {
               $(node).append(
                 `<div lang="${langCode(language)}" data-bbm-translation="true">${translation.html()}</div>`,
               );
-            else {
+            } else {
               $(node).after(translation);
               inserted.push({ $, node: translation[0] as Element });
             }
-          } else
+          } else {
             $(node)
               .html(content)
               .attr('lang', langCode(language))
               .attr('xml:lang', langCode(language));
+          }
         }
         const output: Zippable = {
           mimetype: [strToU8('application/epub+zip'), { level: 0 }],
         };
-        for (const [file, data] of Object.entries(files))
-          if (file !== 'mimetype' && file !== 'META-INF/signatures.xml')
+        for (const [file, data] of Object.entries(files)) {
+          if (file !== 'mimetype' && file !== 'META-INF/signatures.xml') {
             output[file] = data;
-        for (const doc of docs) output[doc.file] = strToU8(doc.$.xml());
+          }
+        }
+        for (const doc of docs) {
+          output[doc.file] = strToU8(doc.$.xml());
+        }
         const packageCopy = load(opf.xml(), { xml: true });
         const metadata = localElements(packageCopy, 'metadata').first();
         const oldIdRef = localElements(packageCopy, 'package').attr(
@@ -740,8 +827,9 @@ function epubDocument(input: Buffer): Document {
           .find((el) => packageCopy(el).attr('id') === oldIdRef);
         const oldId = oldIdentifier ? packageCopy(oldIdentifier).text() : '';
         const newId = `urn:uuid:${randomUUID()}`;
-        if (oldIdentifier) packageCopy(oldIdentifier).text(newId);
-        else {
+        if (oldIdentifier) {
+          packageCopy(oldIdentifier).text(newId);
+        } else {
           metadata.append(
             `<dc:identifier xmlns:dc="http://purl.org/dc/elements/1.1/" id="bbm-id">${newId}</dc:identifier>`,
           );
@@ -774,33 +862,45 @@ function epubDocument(input: Buffer): Document {
               entry as Element,
               'CipherReference',
             ).attr('URI');
-            if (!uri || !algorithm) throw new Error('EPUB 字体混淆声明不完整');
+            if (!uri || !algorithm) {
+              throw new Error('EPUB 字体混淆声明不完整');
+            }
             const file = zipPath('root', uri);
-            if (!files[file] || !oldId)
+            if (!files[file] || !oldId) {
               throw new Error('EPUB 字体混淆资源或标识符缺失');
+            }
             const idpf = algorithm === fontAlgorithms[0];
             const key = (id: string): Buffer => {
-              if (idpf)
+              if (idpf) {
                 return createHash('sha1')
                   .update(id.replace(/\s/g, ''))
                   .digest();
+              }
               const hex = id.replace(/^urn:uuid:/i, '').replace(/-/g, '');
-              if (!/^[\da-f]{32}$/i.test(hex))
+              if (!/^[\da-f]{32}$/i.test(hex)) {
                 throw new Error('EPUB Adobe 混淆字体的书籍标识符无效');
+              }
               return Buffer.from(hex, 'hex');
             };
             const oldKey = key(oldId),
               newKey = key(newId);
             const font = Buffer.from(files[file]);
-            for (let i = 0; i < Math.min(font.length, idpf ? 1040 : 1024); i++)
+            for (
+              let i = 0;
+              i < Math.min(font.length, idpf ? 1040 : 1024);
+              i++
+            ) {
               font[i] ^= oldKey[i % oldKey.length] ^ newKey[i % newKey.length];
+            }
             output[file] = font;
           });
         }
         output[opfPath] = strToU8(packageCopy.xml());
         return Buffer.from(zipSync(output, { level: 6 }));
       } finally {
-        for (const item of inserted) item.$(item.node).remove();
+        for (const item of inserted) {
+          item.$(item.node).remove();
+        }
         for (const { block, html, attrs } of snapshots) {
           block.$(block.node).html(html || '');
           block.node.attribs = attrs;

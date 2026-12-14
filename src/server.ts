@@ -35,10 +35,11 @@ export async function buildServer(options: {
     username.length > 256 ||
     !password ||
     password.length > 1024
-  )
+  ) {
     throw new Error(
       '请设置 BBM_ADMIN_USERNAME（1–256 字符）和 BBM_ADMIN_PASSWORD（1–1024 字符）环境变量',
     );
+  }
   const digest = (value: string) => createHash('sha256').update(value).digest();
   const usernameHash = digest(username),
     passwordHash = digest(password);
@@ -64,7 +65,9 @@ export async function buildServer(options: {
     store.recover();
   });
   app.addHook('preClose', async () => {
-    for (const check of checks) check.abort();
+    for (const check of checks) {
+      check.abort();
+    }
     await tasks.close();
   });
   app.addHook('onClose', async () => {
@@ -72,18 +75,21 @@ export async function buildServer(options: {
   });
   app.addHook('onRequest', async (request, reply) => {
     const host = request.headers.host || '';
-    if (!/^(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/.test(host))
+    if (!/^(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/.test(host)) {
       return reply.code(403).send({ error: '只允许从本机访问' });
+    }
     const origin = request.headers.origin;
-    if (origin && origin !== `http://${host}`)
+    if (origin && origin !== `http://${host}`) {
       return reply.code(403).send({ error: '请求来源不匹配' });
+    }
     if (
       request.headers['sec-fetch-site'] &&
       !['same-origin', 'none'].includes(
         String(request.headers['sec-fetch-site']),
       )
-    )
+    ) {
       return reply.code(403).send({ error: '不允许跨站请求' });
+    }
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'no-referrer');
     reply.header(
@@ -97,7 +103,7 @@ export async function buildServer(options: {
         loginWindow = Date.now();
         loginAttempts = 0;
       }
-      if (++loginAttempts > 10)
+      if (++loginAttempts > 10) {
         return reply
           .header(
             'Retry-After',
@@ -105,10 +111,14 @@ export async function buildServer(options: {
           )
           .code(429)
           .send({ error: '登录尝试过多，请稍后重试' });
+      }
       return;
     }
-    if (['/', '/app.js', '/style.css', '/sample.md'].includes(routePath || ''))
+    if (
+      ['/', '/app.js', '/style.css', '/sample.md'].includes(routePath || '')
+    ) {
       return;
+    }
     const id = sessionId(request),
       session = sessions.get(id);
     if (!session || session.expires <= Date.now()) {
@@ -122,8 +132,9 @@ export async function buildServer(options: {
       if (
         !/^[a-f0-9]{64}$/.test(header) ||
         !timingSafeEqual(Buffer.from(header), Buffer.from(session.token))
-      )
+      ) {
         return reply.code(401).send({ error: '请求令牌无效，请重新登录' });
+      }
     }
   });
   app.setErrorHandler((error, _request, reply) => {
@@ -168,16 +179,23 @@ export async function buildServer(options: {
       body.username.length > 256 ||
       typeof body.password !== 'string' ||
       body.password.length > 1024
-    )
+    ) {
       return reply.code(401).send({ error: '管理员账号或密码错误' });
+    }
     const validUsername = timingSafeEqual(digest(body.username), usernameHash);
     const validPassword = timingSafeEqual(digest(body.password), passwordHash);
-    if (!validUsername || !validPassword)
+    if (!validUsername || !validPassword) {
       return reply.code(401).send({ error: '管理员账号或密码错误' });
-    for (const [id, session] of sessions)
-      if (session.expires <= Date.now()) sessions.delete(id);
+    }
+    for (const [id, session] of sessions) {
+      if (session.expires <= Date.now()) {
+        sessions.delete(id);
+      }
+    }
     sessions.delete(sessionId(request));
-    if (sessions.size >= 100) sessions.delete(sessions.keys().next().value!);
+    if (sessions.size >= 100) {
+      sessions.delete(sessions.keys().next().value!);
+    }
     const id = randomBytes(32).toString('hex'),
       token = randomBytes(32).toString('hex');
     sessions.set(id, { token, expires: Date.now() + sessionSeconds * 1000 });
@@ -209,7 +227,9 @@ export async function buildServer(options: {
     return { ok: true };
   });
   app.post('/api/providers/test', async (request) => {
-    if (checks.size) throw new Error('正在检测连接，请稍候');
+    if (checks.size) {
+      throw new Error('正在检测连接，请稍候');
+    }
     const body = request.body as any;
     const provider = providerConfig(body?.provider);
     const key = apiKey(body?.apiKey);
@@ -224,7 +244,9 @@ export async function buildServer(options: {
         'Reply with the single word OK.',
         'You are checking a translation connection. Do not use tools.',
       );
-      if (!result.trim()) throw new Error('连接成功但模型未返回文字');
+      if (!result.trim()) {
+        throw new Error('连接成功但模型未返回文字');
+      }
       return { ok: true, message: '连接成功，模型可用' };
     } catch (error) {
       throw new Error(safeError(error, [key]));
@@ -262,19 +284,27 @@ export async function buildServer(options: {
             part.file,
             createWriteStream(store.sourcePath(id), { mode: 0o600 }),
           );
-          if (part.file.truncated) throw new Error('文件超过 80 MB 限制');
+          if (part.file.truncated) {
+            throw new Error('文件超过 80 MB 限制');
+          }
         } else if (part.fieldname === 'config') {
-          if (part.valueTruncated) throw new Error('配置内容过长');
+          if (part.valueTruncated) {
+            throw new Error('配置内容过长');
+          }
           try {
             configInput = JSON.parse(String(part.value));
           } catch {
             throw new Error('翻译配置不是有效 JSON');
           }
-        } else if (part.fieldname === 'apiKey') key = apiKey(part.value);
-        else throw new Error('上传字段不正确');
+        } else if (part.fieldname === 'apiKey') {
+          key = apiKey(part.value);
+        } else {
+          throw new Error('上传字段不正确');
+        }
       }
-      if (!name || !(await stat(store.sourcePath(id))).size)
+      if (!name || !(await stat(store.sourcePath(id))).size) {
         throw new Error('请选择非空文件');
+      }
       const config = runConfig(configInput);
       store.create(id, name, ext, config);
       created = true;
@@ -282,7 +312,9 @@ export async function buildServer(options: {
       tasks.enqueue(id, key);
       return reply.code(202).send(store.get(id));
     } catch (error) {
-      if (created) store.remove(id);
+      if (created) {
+        store.remove(id);
+      }
       await rm(dir, { recursive: true, force: true });
       throw error;
     }
@@ -291,8 +323,9 @@ export async function buildServer(options: {
     '/api/tasks/:id/download',
     async (request, reply) => {
       const task = store.get(request.params.id);
-      if (!task?.hasOutput)
+      if (!task?.hasOutput) {
         return reply.code(404).send({ error: '译本尚未生成' });
+      }
       const name = `${path.basename(task.name, path.extname(task.name))}_${task.config.trial ? '试译' : task.config.bilingual ? '双语' : '译文'}${task.ext}`;
       reply.header(
         'Content-Disposition',
@@ -311,7 +344,9 @@ export async function buildServer(options: {
     '/api/tasks/:id/plan',
     async (request, reply) => {
       const task = store.get(request.params.id);
-      if (!task) return reply.code(404).send({ error: '任务不存在' });
+      if (!task) {
+        return reply.code(404).send({ error: '任务不存在' });
+      }
       const workflowState = store.getWorkflowState(task.id) ?? null;
       return {
         decisions: Object.fromEntries(store.decisions(task.id)),
@@ -332,7 +367,9 @@ export async function buildServer(options: {
     '/api/tasks/:id/approve',
     async (request, reply) => {
       const task = store.get(request.params.id);
-      if (!task) return reply.code(404).send({ error: '任务不存在' });
+      if (!task) {
+        return reply.code(404).send({ error: '任务不存在' });
+      }
       const body = (request.body ?? {}) as Record<string, unknown>;
       const key = apiKey(body.apiKey);
       if (task.status === 'waiting_for_user') {
@@ -371,7 +408,9 @@ export async function buildServer(options: {
     '/api/tasks/:id/report',
     async (request, reply) => {
       const task = store.get(request.params.id);
-      if (!task) return reply.code(404).send({ error: '任务不存在' });
+      if (!task) {
+        return reply.code(404).send({ error: '任务不存在' });
+      }
       const callSummary = store.summarizeModelCalls(task.id);
       const modelCalls = store.listModelCalls(task.id);
       const unitStatesMap = store.unitStates(task.id);
@@ -492,7 +531,9 @@ export async function buildServer(options: {
     '/api/tasks/:id/resume',
     async (request, reply) => {
       const task = store.get(request.params.id);
-      if (!task) throw new Error('任务不存在');
+      if (!task) {
+        throw new Error('任务不存在');
+      }
       const body = (request.body ?? {}) as Record<string, unknown>;
       const key = apiKey(body.apiKey);
       if (task.status === 'waiting_for_user') {
@@ -513,8 +554,9 @@ export async function buildServer(options: {
         }
         throw new Error('此任务正在等待策略确认，请先审阅并确认策略');
       }
-      if (!['failed', 'paused'].includes(task.status))
+      if (!['failed', 'paused'].includes(task.status)) {
         throw new Error('此任务当前无法继续');
+      }
       tasks.enqueue(task.id, key);
       return { ok: true };
     },
@@ -523,8 +565,9 @@ export async function buildServer(options: {
     '/api/tasks/:id/full',
     async (request) => {
       const original = store.get(request.params.id);
-      if (!original?.config.trial || original.status !== 'completed')
+      if (!original?.config.trial || original.status !== 'completed') {
         throw new Error('请先完成试译');
+      }
       const id = randomUUID(),
         config = { ...original.config, trial: false };
       const dir = store.taskDir(id);
@@ -597,9 +640,12 @@ export async function buildServer(options: {
   );
   app.delete<{ Params: { id: string } }>('/api/tasks/:id', async (request) => {
     const task = store.get(request.params.id);
-    if (!task) throw new Error('任务不存在');
-    if (['running', 'queued'].includes(task.status))
+    if (!task) {
+      throw new Error('任务不存在');
+    }
+    if (['running', 'queued'].includes(task.status)) {
       throw new Error('请先停止任务再删除');
+    }
     const dir = store.taskDir(task.id),
       trash = `${dir}.deleted`;
     await rename(dir, trash);

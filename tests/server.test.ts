@@ -218,7 +218,7 @@ test('login rotates the existing session, rejects cross-site requests and limits
       ).statusCode,
       401,
     );
-    for (let i = 0; i < 8; i++)
+    for (let i = 0; i < 8; i++) {
       assert.equal(
         (
           await server.app.inject({
@@ -229,6 +229,7 @@ test('login rotates the existing session, rejects cross-site requests and limits
         ).statusCode,
         401,
       );
+    }
     const limited = await server.app.inject({
       method: 'POST',
       url: '/api/login',
@@ -599,16 +600,18 @@ test('trial previews include five complete excerpts while full-task previews sta
       id = randomUUID();
     store.create(id, 'trial.txt', '.txt', config);
     const source = 'A long paragraph. '.repeat(100);
-    for (let i = 0; i < 6; i++)
+    for (let i = 0; i < 6; i++) {
       store.saveResult(id, String(i), source, `译文 ${i}: ${source}`);
+    }
     const trial = store.get(id)!;
     assert.equal(trial.preview.length, 5);
     assert.equal(trial.preview[4].source, source);
     assert.equal(trial.preview[4].translation, `译文 4: ${source}`);
     const fullId = randomUUID();
     store.create(fullId, 'full.txt', '.txt', { ...config, trial: false });
-    for (let i = 0; i < 6; i++)
+    for (let i = 0; i < 6; i++) {
       store.saveResult(fullId, String(i), source, source);
+    }
     assert.equal(store.get(fullId)!.preview.length, 4);
     assert.equal(store.get(fullId)!.preview[0].source.length, 1200);
   } finally {

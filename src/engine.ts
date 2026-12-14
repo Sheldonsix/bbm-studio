@@ -56,8 +56,9 @@ export function validateBatch(
   units: Unit[],
 ): Map<string, string> {
   const entries = (response as { translations?: unknown })?.translations;
-  if (!Array.isArray(entries) || entries.length !== units.length)
+  if (!Array.isArray(entries) || entries.length !== units.length) {
     throw new Error('模型返回的片段数量不匹配');
+  }
   const result = new Map<string, string>();
   for (const entry of entries) {
     const unit = units.find((u) => u.id === entry?.id);
@@ -66,11 +67,13 @@ export function validateBatch(
       result.has(unit.id) ||
       typeof entry.text !== 'string' ||
       !entry.text.trim()
-    )
+    ) {
       throw new Error('模型返回的片段 ID 或译文无效');
+    }
     assertMarkers(unit.text, entry.text);
-    if (entry.text.length > Math.max(20000, unit.text.length * 10))
+    if (entry.text.length > Math.max(20000, unit.text.length * 10)) {
       throw new Error('模型返回的译文异常过长');
+    }
     result.set(unit.id, entry.text.trim());
   }
   return result;
@@ -95,8 +98,9 @@ export async function translateBatch(
       signal.aborted ||
       units.length === 1 ||
       error instanceof LimitReachedError
-    )
+    ) {
       throw error;
+    }
     // A malformed batch is retried as individual segments; completed batches are never repeated on resume.
     const result = new Map<string, string>();
     for (const unit of units) {
@@ -129,7 +133,9 @@ export async function runTask(
   signal: AbortSignal,
 ): Promise<void> {
   const task = store.get(id);
-  if (!task) throw new Error('任务不存在');
+  if (!task) {
+    throw new Error('任务不存在');
+  }
   if (task.config.workflow) {
     await runWorkflowTask(store, id, key, signal);
     return;
@@ -170,14 +176,16 @@ export async function runTask(
             response.decisions.length !== candidates.length ||
             new Set(response.decisions.map((d) => d.key)).size !==
               candidates.length
-          )
+          ) {
             throw new Error('EPUB 分类结果不完整，请重试或关闭自动分类');
+          }
           for (const decision of response.decisions) {
             if (
               !candidates.some((c) => c.key === decision.key) ||
               !['skip', 'translate'].includes(decision.action)
-            )
+            ) {
               throw new Error('EPUB 分类结果无效');
+            }
             decisions.set(decision.key, decision.action);
             store.saveDecision(id, decision.key, decision.action);
           }
@@ -190,11 +198,14 @@ export async function runTask(
     const coverage =
       units.reduce((n, u) => n + u.text.length, 0) /
       doc.units.reduce((n, u) => n + u.text.length, 0);
-    if (!units.length || coverage < 0.5)
+    if (!units.length || coverage < 0.5) {
       throw new Error(
         '分类后保留的正文不足 50%，为避免遗漏已停止。请关闭自动分类后新建任务',
       );
-    if (task.config.trial) units = units.slice(0, 5);
+    }
+    if (task.config.trial) {
+      units = units.slice(0, 5);
+    }
     const results = store.results(id);
     let done = units.filter((u) => results.has(u.id)).length;
     store.update(id, { total: units.length, done, stage: '正在翻译' });
@@ -205,7 +216,7 @@ export async function runTask(
           .map((u) => ({ source: u.text, translation: results.get(u.id)! }))
       : [];
     const missing = units.filter((u) => !results.has(u.id));
-    if (missing.length && !translator)
+    if (missing.length && !translator) {
       translator = await createTranslator(
         task.config.provider,
         key,
@@ -213,6 +224,7 @@ export async function runTask(
         notice,
         observer,
       );
+    }
     for (let i = 0; i < missing.length;) {
       signal.throwIfAborted();
       const batch: Unit[] = [];
@@ -237,10 +249,11 @@ export async function runTask(
       if (
         ['.srt', '.md', '.markdown'].includes(task.ext) &&
         [...translated.values()].some((value) => /[\r\n]/.test(value))
-      )
+      ) {
         throw new Error(
           '模型添加了原文没有的换行，已停止以保护文档结构，请重试',
         );
+      }
       store.db.exec('BEGIN IMMEDIATE');
       try {
         for (const unit of batch) {
@@ -250,7 +263,9 @@ export async function runTask(
           done++;
           if (task.config.context) {
             history.push({ source: unit.text, translation: value });
-            if (history.length > 3) history.shift();
+            if (history.length > 3) {
+              history.shift();
+            }
           }
         }
         store.update(id, { done });

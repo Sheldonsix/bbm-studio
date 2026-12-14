@@ -6,15 +6,18 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-if (!process.argv[2])
+if (!process.argv[2]) {
   throw new Error(
     'Usage: node scripts/smoke-package.mjs /path/to/distribution',
   );
+}
 const distribution = path.resolve(process.argv[2]);
 const data = await mkdtemp(path.join(tmpdir(), 'bbm-package-test-'));
 const mock = createServer(async (req, res) => {
   const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
+  for await (const chunk of req) {
+    chunks.push(chunk);
+  }
   const body = JSON.parse(Buffer.concat(chunks).toString());
   const segments = JSON.parse(
     body.messages.at(-1).content.split('INPUT_SEGMENTS:\n').at(-1),
@@ -82,7 +85,9 @@ async function waitFor(check, timeout = 15000) {
   while (Date.now() - start < timeout) {
     try {
       const result = await check();
-      if (result) return result;
+      if (result) {
+        return result;
+      }
     } catch {}
     await new Promise((r) => setTimeout(r, 100));
   }
@@ -90,19 +95,24 @@ async function waitFor(check, timeout = 15000) {
 }
 try {
   await waitFor(async () => (await fetch(url)).ok);
-  if ((await fetch(url + '/api/bootstrap')).status !== 401)
+  if ((await fetch(url + '/api/bootstrap')).status !== 401) {
     throw new Error('Anonymous bootstrap must be rejected');
+  }
   const login = await fetch(url + '/api/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(admin),
   });
-  if (!login.ok) throw new Error(await login.text());
+  if (!login.ok) {
+    throw new Error(await login.text());
+  }
   const cookie = login.headers.get('set-cookie').split(';')[0];
   const boot = await fetch(url + '/api/bootstrap', {
     headers: { Cookie: cookie },
   });
-  if (!boot.ok) throw new Error(await boot.text());
+  if (!boot.ok) {
+    throw new Error(await boot.text());
+  }
   for (const [asset, type] of [
     ['/', 'text/html'],
     ['/app.js', 'application/javascript'],
@@ -113,8 +123,9 @@ try {
       !response.ok ||
       !response.headers.get('content-type')?.startsWith(type) ||
       !(await response.text()).trim()
-    )
+    ) {
       throw new Error(`Packaged browser asset is missing: ${asset}`);
+    }
   }
   const token = (await boot.json()).token;
   const headers = { Cookie: cookie, 'X-BBM-Token': token };
@@ -142,11 +153,15 @@ try {
     headers,
     body: form,
   });
-  if (!uploaded.ok) throw new Error(await uploaded.text());
+  if (!uploaded.ok) {
+    throw new Error(await uploaded.text());
+  }
   const task = await uploaded.json();
   await waitFor(async () => {
     const tasks = await (await fetch(url + '/api/tasks', { headers })).json();
-    if (tasks[0]?.status === 'failed') throw new Error(tasks[0].error);
+    if (tasks[0]?.status === 'failed') {
+      throw new Error(tasks[0].error);
+    }
     return tasks[0]?.status === 'completed';
   });
   const output = await (
@@ -155,8 +170,9 @@ try {
   if (
     !output.includes('译：A reader.') ||
     !output.includes('译：A new window.')
-  )
+  ) {
     throw new Error('Packaged output is missing translations');
+  }
   const ended = once(child, 'exit');
   await fetch(url + '/api/shutdown', { method: 'POST', headers });
   await ended;
@@ -164,7 +180,9 @@ try {
     'PASS: packaged launcher, browser assets, administrator login, API, worker, SQLite, bilingual export and graceful shutdown',
   );
 } finally {
-  if (child.exitCode === null) child.kill('SIGKILL');
+  if (child.exitCode === null) {
+    child.kill('SIGKILL');
+  }
   mock.closeAllConnections();
   await new Promise((resolve) => mock.close(resolve));
   await rm(data, { recursive: true, force: true });

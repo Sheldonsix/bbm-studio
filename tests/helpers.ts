@@ -79,13 +79,18 @@ export async function mockApi(
   const calls: { prompt: string; body: any; headers: any }[] = [];
   const server = createServer(async (request, response) => {
     const chunks: Buffer[] = [];
-    for await (const chunk of request) chunks.push(Buffer.from(chunk));
+    for await (const chunk of request) {
+      chunks.push(Buffer.from(chunk));
+    }
     const body = JSON.parse(Buffer.concat(chunks).toString());
     const prompt = body.messages.at(-1).content;
     calls.push({ prompt, body, headers: request.headers });
-    if (options.delay)
+    if (options.delay) {
       await new Promise((resolve) => setTimeout(resolve, options.delay));
-    if (response.destroyed) return;
+    }
+    if (response.destroyed) {
+      return;
+    }
     if (options.status) {
       response.writeHead(options.status);
       response.end('{"error":"test"}');
@@ -96,8 +101,9 @@ export async function mockApi(
       options.invalidBatch &&
       prompt.includes('INPUT_SEGMENTS:') &&
       JSON.parse(prompt.split('INPUT_SEGMENTS:\n').at(-1)).length > 1
-    )
+    ) {
       content = '{"translations":[]}';
+    }
     response.setHeader('Content-Type', 'application/json');
     response.end(
       JSON.stringify(
@@ -159,7 +165,9 @@ export async function until<T>(
   const start = Date.now();
   while (Date.now() - start < timeout) {
     const value = await read();
-    if (predicate(value)) return value;
+    if (predicate(value)) {
+      return value;
+    }
     await new Promise((resolve) => setTimeout(resolve, 60));
   }
   throw new Error('等待任务状态超时');

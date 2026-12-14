@@ -59,7 +59,7 @@ const kind=${JSON.stringify(kind)};
   await chmod(file, 0o755);
   return { ...temp, file, log };
 }
-for (const kind of ['codex', 'agy'] as const)
+for (const kind of ['codex', 'agy'] as const) {
   test(
     `${kind} subprocess adapter handles protocol and restricts tool access`,
     { skip: process.platform === 'win32' },
@@ -103,6 +103,7 @@ for (const kind of ['codex', 'agy'] as const)
       }
     },
   );
+}
 
 test('missing local executable fails promptly and does not leave a pending handshake', async () => {
   await assert.rejects(

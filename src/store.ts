@@ -30,8 +30,9 @@ export class Store {
     const version = this.db.prepare('PRAGMA user_version').get() as {
       user_version: number;
     };
-    if (version.user_version > SCHEMA_VERSION)
+    if (version.user_version > SCHEMA_VERSION) {
       throw new Error('任务库来自较新版本，请升级 BBM Studio');
+    }
     if (version.user_version < SCHEMA_VERSION) {
       this.db.exec('BEGIN IMMEDIATE');
       try {
@@ -132,7 +133,9 @@ export class Store {
     const row = this.db
       .prepare('SELECT * FROM tasks WHERE id=?')
       .get(id) as any;
-    if (!row) return undefined;
+    if (!row) {
+      return undefined;
+    }
     const config: RunConfig = JSON.parse(row.config);
     const preview = this.db
       .prepare(
@@ -187,7 +190,9 @@ export class Store {
     >,
   ): void {
     const fields = Object.entries(changes);
-    if (!fields.length) return;
+    if (!fields.length) {
+      return;
+    }
     const allowed = [
       'stage',
       'status',
@@ -197,8 +202,9 @@ export class Store {
       'warnings',
       'hasOutput',
     ];
-    if (fields.some(([key]) => !allowed.includes(key)))
+    if (fields.some(([key]) => !allowed.includes(key))) {
       throw new Error('不支持的任务更新字段');
+    }
     this.db
       .prepare(
         `UPDATE tasks SET ${fields.map(([key]) => `${key}=?`).join(',')}, updatedAt=? WHERE id=?`,
@@ -273,7 +279,9 @@ export class Store {
     const row = this.db
       .prepare('SELECT * FROM workflow_state WHERE task=?')
       .get(id) as any;
-    if (!row) return undefined;
+    if (!row) {
+      return undefined;
+    }
     return {
       task: row.task,
       phase: row.phase as WorkflowPhase,
@@ -422,10 +430,15 @@ export class Store {
       byPurpose: {},
     };
     for (const c of calls) {
-      if (c.status === 'ok') summary.okCalls++;
-      else if (c.status === 'error') summary.errorCalls++;
-      else if (c.status === 'unknown') summary.unknownCalls++;
-      else summary.pendingCalls++;
+      if (c.status === 'ok') {
+        summary.okCalls++;
+      } else if (c.status === 'error') {
+        summary.errorCalls++;
+      } else if (c.status === 'unknown') {
+        summary.unknownCalls++;
+      } else {
+        summary.pendingCalls++;
+      }
       summary.totalLatencyMs += c.latencyMs;
       summary.byPurpose[c.purpose] = (summary.byPurpose[c.purpose] || 0) + 1;
       if (c.usageSource === 'reported') {
@@ -512,7 +525,9 @@ export class Store {
     this.db.prepare('DELETE FROM tasks WHERE id=?').run(id);
   }
   taskDir(id: string): string {
-    if (!/^[a-f\d-]{36}$/.test(id)) throw new Error('任务 ID 无效');
+    if (!/^[a-f\d-]{36}$/.test(id)) {
+      throw new Error('任务 ID 无效');
+    }
     return path.join(this.dir, id);
   }
   sourcePath(id: string): string {

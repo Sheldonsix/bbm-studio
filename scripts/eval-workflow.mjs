@@ -209,7 +209,9 @@ function startDeterministicMock(group) {
   let driftToggle = 0;
   const server = createServer(async (req, res) => {
     const chunks = [];
-    for await (const chunk of req) chunks.push(chunk);
+    for await (const chunk of req) {
+      chunks.push(chunk);
+    }
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     const prompt = String(body.messages.at(-1).content);
     let content;
@@ -333,7 +335,9 @@ function startDeterministicMock(group) {
 }
 
 function countOccurrences(haystack, needle) {
-  if (!needle) return 0;
+  if (!needle) {
+    return 0;
+  }
   let count = 0;
   let pos = 0;
   while ((pos = haystack.indexOf(needle, pos)) !== -1) {
@@ -349,15 +353,21 @@ function checkStructure(ext, outputBuf, sourceBuf) {
     const xhtmlEntries = Object.entries(files).filter(([name]) =>
       name.endsWith('.xhtml'),
     );
-    if (!xhtmlEntries.length) return false;
+    if (!xhtmlEntries.length) {
+      return false;
+    }
     for (const [, data] of xhtmlEntries) {
       const $ = load(strFromU8(data), { xmlMode: true });
       const ids = new Set();
       let dup = false;
       $('[id]').each((_, el) => {
         const v = $(el).attr('id');
-        if (ids.has(v)) dup = true;
-        if (v) ids.add(v);
+        if (ids.has(v)) {
+          dup = true;
+        }
+        if (v) {
+          ids.add(v);
+        }
       });
       if (dup) {
         console.error('EPUB structure dup id:', [...ids]);
@@ -371,7 +381,9 @@ function checkStructure(ext, outputBuf, sourceBuf) {
           dangling = true;
         }
       });
-      if (dangling) return false;
+      if (dangling) {
+        return false;
+      }
     }
     return true;
   }
@@ -382,19 +394,30 @@ function checkStructure(ext, outputBuf, sourceBuf) {
       .trim()
       .split(/\n{2,}/)
       .filter(Boolean);
-    if (!blocks.length) return false;
+    if (!blocks.length) {
+      return false;
+    }
     const tsRe = /^\d{2}:\d{2}:\d{2},\d{3} --> \d{2}:\d{2}:\d{2},\d{3}$/;
     for (let i = 0; i < blocks.length; i++) {
       const lines = blocks[i].split('\n');
-      if (lines.length < 3) return false;
-      if (Number(lines[0].trim()) !== i + 1) return false;
-      if (!tsRe.test(lines[1].trim())) return false;
+      if (lines.length < 3) {
+        return false;
+      }
+      if (Number(lines[0].trim()) !== i + 1) {
+        return false;
+      }
+      if (!tsRe.test(lines[1].trim())) {
+        return false;
+      }
       const cueText = lines.slice(2).join('\n');
-      if (!cueText.trim()) return false;
+      if (!cueText.trim()) {
+        return false;
+      }
       if (
         countOccurrences(cueText, '<i>') !== countOccurrences(cueText, '</i>')
-      )
+      ) {
         return false;
+      }
     }
     return true;
   }
@@ -402,10 +425,14 @@ function checkStructure(ext, outputBuf, sourceBuf) {
     const src = sourceBuf ? sourceBuf.toString('utf8') : '';
     const srcFences = src.match(/```[\s\S]*?```/g) || [];
     for (const fence of srcFences) {
-      if (!text.includes(fence)) return false;
+      if (!text.includes(fence)) {
+        return false;
+      }
     }
     const srcFront = src.match(/^---\n[\s\S]*?\n---/);
-    if (srcFront && !text.startsWith(srcFront[0])) return false;
+    if (srcFront && !text.startsWith(srcFront[0])) {
+      return false;
+    }
     return (
       text.includes('https://example.com/arch') &&
       text.includes('`studio.sqlite`')
@@ -421,9 +448,13 @@ function evaluateGlossary(goldUnits, results, goldGlossary) {
     const tr = results.get(unit.id) || '';
     for (const [term, acceptable] of Object.entries(goldGlossary)) {
       const srcCount = countOccurrences(unit.text, term);
-      if (srcCount === 0) continue;
+      if (srcCount === 0) {
+        continue;
+      }
       applicable += srcCount;
-      if (!tr) continue;
+      if (!tr) {
+        continue;
+      }
       const trCount = acceptable.reduce(
         (sum, cand) => sum + countOccurrences(tr, cand),
         0,

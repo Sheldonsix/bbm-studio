@@ -94,7 +94,9 @@ export function assertValidStructure(
   ext: string,
   values: Iterable<string>,
 ): void {
-  if (![`.srt`, `.md`, `.markdown`].includes(ext)) return;
+  if (![`.srt`, `.md`, `.markdown`].includes(ext)) {
+    return;
+  }
   for (const value of values) {
     if (
       value.includes(String.fromCharCode(10)) ||
@@ -154,20 +156,30 @@ export function computeReuseFingerprint(
 }
 
 function cleanText(value: unknown, max: number, label: string): string {
-  if (value === undefined || value === null) return '';
-  if (typeof value !== 'string') throw new Error(`${label}必须是字符串`);
+  if (value === undefined || value === null) {
+    return '';
+  }
+  if (typeof value !== 'string') {
+    throw new Error(`${label}必须是字符串`);
+  }
   const cleaned = value.replace(/\0/g, '').trim();
-  if (cleaned.length > max) throw new Error(`${label}超过长度限制（${max}）`);
+  if (cleaned.length > max) {
+    throw new Error(`${label}超过长度限制（${max}）`);
+  }
   return cleaned;
 }
 
 export function parseUserGlossary(text: string): GlossaryRule[] {
-  if (!text.trim()) return [];
+  if (!text.trim()) {
+    return [];
+  }
   const rules: GlossaryRule[] = [];
   const seen = new Set<string>();
   for (const rawLine of text.split(/\r?\n/)) {
     const line = rawLine.trim();
-    if (!line || line.startsWith('#')) continue;
+    if (!line || line.startsWith('#')) {
+      continue;
+    }
     const sep = line.includes('=')
       ? '='
       : line.includes(':')
@@ -175,36 +187,48 @@ export function parseUserGlossary(text: string): GlossaryRule[] {
         : line.includes('：')
           ? '：'
           : '';
-    if (!sep) continue;
+    if (!sep) {
+      continue;
+    }
     const idx = line.indexOf(sep);
     const source = line.slice(0, idx).trim();
     const rhs = line.slice(idx + 1).trim();
-    if (!source || !rhs || source.length > 120) continue;
+    if (!source || !rhs || source.length > 120) {
+      continue;
+    }
     const key = source.toLowerCase();
-    if (seen.has(key)) continue;
+    if (seen.has(key)) {
+      continue;
+    }
     const translations = rhs
       .split(/[\/|｜]/)
       .map((t) => t.trim())
       .filter((t) => t.length > 0 && t.length <= 120)
       .slice(0, 5);
-    if (!translations.length) continue;
+    if (!translations.length) {
+      continue;
+    }
     seen.add(key);
     rules.push({ source, translations, strict: true });
-    if (rules.length >= MAX_GLOSSARY_RULES) break;
+    if (rules.length >= MAX_GLOSSARY_RULES) {
+      break;
+    }
   }
   return rules;
 }
 
 export function validateStyleGuide(raw: unknown): StyleGuide {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error('文风指南格式无效');
+  }
   const obj = raw as Record<string, unknown>;
   const genre = cleanText(obj.genre, 120, '体裁');
   const tone = cleanText(obj.tone, 200, '语气');
   const register = cleanText(obj.register, 200, '语域');
   const rawNotes = obj.notes === undefined ? [] : obj.notes;
-  if (!Array.isArray(rawNotes) || rawNotes.length > MAX_STYLE_NOTES)
+  if (!Array.isArray(rawNotes) || rawNotes.length > MAX_STYLE_NOTES) {
     throw new Error(`文风说明条目数不能超过 ${MAX_STYLE_NOTES}`);
+  }
   const notes = rawNotes
     .map((n, i) => cleanText(n, 300, `文风说明 #${i + 1}`))
     .filter(Boolean);
@@ -213,17 +237,21 @@ export function validateStyleGuide(raw: unknown): StyleGuide {
 
 export function validateGlossaryRules(raw: unknown): GlossaryRule[] {
   const arr = raw === undefined ? [] : raw;
-  if (!Array.isArray(arr) || arr.length > MAX_GLOSSARY_RULES)
+  if (!Array.isArray(arr) || arr.length > MAX_GLOSSARY_RULES) {
     throw new Error(`术语表条目数不能超过 ${MAX_GLOSSARY_RULES}`);
+  }
   const rules: GlossaryRule[] = [];
   const seen = new Set<string>();
   for (let i = 0; i < arr.length; i++) {
     const item = arr[i];
-    if (!item || typeof item !== 'object' || Array.isArray(item))
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
       throw new Error(`术语条目 #${i + 1} 格式无效`);
+    }
     const rec = item as Record<string, unknown>;
     const source = cleanText(rec.source, 120, `术语原文 #${i + 1}`);
-    if (!source) throw new Error(`术语原文 #${i + 1} 不能为空`);
+    if (!source) {
+      throw new Error(`术语原文 #${i + 1} 不能为空`);
+    }
     const rawTranslations = Array.isArray(rec.translations)
       ? rec.translations
       : typeof rec.translation === 'string'
@@ -233,8 +261,9 @@ export function validateGlossaryRules(raw: unknown): GlossaryRule[] {
       !rawTranslations ||
       rawTranslations.length === 0 ||
       rawTranslations.length > 5
-    )
+    ) {
       throw new Error(`术语「${source}」必须包含 1 到 5 个译法`);
+    }
     const translations = Array.from(
       new Set(
         rawTranslations
@@ -242,11 +271,15 @@ export function validateGlossaryRules(raw: unknown): GlossaryRule[] {
           .filter(Boolean),
       ),
     );
-    if (!translations.length) throw new Error(`术语「${source}」缺少有效译法`);
+    if (!translations.length) {
+      throw new Error(`术语「${source}」缺少有效译法`);
+    }
     const strict = rec.strict === undefined ? false : Boolean(rec.strict);
     const note = cleanText(rec.note, 200, `术语备注（${source}）`);
     const key = source.toLowerCase();
-    if (seen.has(key)) continue;
+    if (seen.has(key)) {
+      continue;
+    }
     seen.add(key);
     rules.push({
       source,
@@ -266,10 +299,14 @@ export function mergeGlossaryRules(
   const seen = new Set<string>();
   for (const r of [...userRules, ...candidateRules]) {
     const key = r.source.toLowerCase();
-    if (seen.has(key)) continue;
+    if (seen.has(key)) {
+      continue;
+    }
     seen.add(key);
     merged.push(r);
-    if (merged.length >= MAX_GLOSSARY_RULES) break;
+    if (merged.length >= MAX_GLOSSARY_RULES) {
+      break;
+    }
   }
   return merged;
 }
@@ -282,8 +319,9 @@ export function sampleUnitsForPreRead(
   sampledUnitIds: string[];
   excerpts: { id: string; label: string; text: string }[];
 } {
-  if (!units.length)
+  if (!units.length) {
     return { sampledUnits: [], sampledUnitIds: [], excerpts: [] };
+  }
   const n = units.length;
   const regions: number[][] = [
     [0, 1],
@@ -297,15 +335,21 @@ export function sampleUnitsForPreRead(
   for (const indices of regions) {
     let regionUsed = 0;
     for (const idx of indices) {
-      if (idx < 0 || idx >= n || chosen.has(idx)) continue;
+      if (idx < 0 || idx >= n || chosen.has(idx)) {
+        continue;
+      }
       const remainingTotal = maxChars - totalUsed;
       const remainingRegion = regionBudget - regionUsed;
-      if (remainingTotal <= 0 || remainingRegion <= 0) break;
+      if (remainingTotal <= 0 || remainingRegion <= 0) {
+        break;
+      }
       const unit = units[idx];
       const cap = Math.min(remainingTotal, remainingRegion);
       const text =
         unit.text.length <= cap ? unit.text : unit.text.slice(0, cap);
-      if (!text.trim()) continue;
+      if (!text.trim()) {
+        continue;
+      }
       chosen.set(idx, { unit, text });
       regionUsed += text.length;
       totalUsed += text.length;
@@ -350,7 +394,9 @@ export function applyPlanToConfig(
   plan: Pick<WorkflowPlan, 'styleGuide' | 'glossary'>,
 ): RunConfig {
   const styleParts: string[] = [];
-  if (base.prompt) styleParts.push(base.prompt);
+  if (base.prompt) {
+    styleParts.push(base.prompt);
+  }
   const sg = plan.styleGuide;
   const sgLines = [
     sg.genre ? `Genre: ${sg.genre}` : '',
@@ -358,7 +404,9 @@ export function applyPlanToConfig(
     sg.register ? `Register: ${sg.register}` : '',
     ...sg.notes.map((n) => `- ${n}`),
   ].filter(Boolean);
-  if (sgLines.length) styleParts.push(sgLines.join('\n'));
+  if (sgLines.length) {
+    styleParts.push(sgLines.join('\n'));
+  }
   const glossaryText = plan.glossary
     .map(
       (g) =>
@@ -438,15 +486,20 @@ export function approveWorkflowPlan(
   sourceBuf: Buffer,
 ): { alreadyApproved: boolean; planVersion: number } {
   const version = Number(input.planVersion);
-  if (!Number.isInteger(version) || version < 1)
+  if (!Number.isInteger(version) || version < 1) {
     throw new WorkflowConflictError('缺少有效的策略版本号');
+  }
 
   store.db.exec('BEGIN IMMEDIATE');
   try {
     const task = store.get(id);
-    if (!task) throw new Error('任务不存在');
+    if (!task) {
+      throw new Error('任务不存在');
+    }
     const wf = store.getWorkflowState(id);
-    if (!wf) throw new WorkflowConflictError('该任务未启用策略审阅工作流');
+    if (!wf) {
+      throw new WorkflowConflictError('该任务未启用策略审阅工作流');
+    }
 
     // Idempotent duplicate approval check: if already approved with the exact same version, do not re-enqueue.
     if (wf.approvedPlan && wf.planVersion === version) {
@@ -497,15 +550,17 @@ export function approveWorkflowPlan(
       (!Number.isInteger(nextCallLimit) ||
         nextCallLimit < 1 ||
         nextCallLimit > 100000)
-    )
+    ) {
       throw new Error('调用上限必须是 1 到 100000 之间的整数');
+    }
     if (
       nextSoftTokenLimit !== null &&
       (!Number.isInteger(nextSoftTokenLimit) ||
         nextSoftTokenLimit < 1 ||
         nextSoftTokenLimit > 1000000000)
-    )
+    ) {
       throw new Error('软用量阈值必须是 1 到 1000000000 之间的整数');
+    }
 
     store.saveWorkflowState(id, {
       phase: 'translating',
@@ -540,7 +595,9 @@ export function adjustWorkflowLimitsForResume(
   store.db.exec('BEGIN IMMEDIATE');
   try {
     const task = store.get(id);
-    if (!task) throw new Error('任务不存在');
+    if (!task) {
+      throw new Error('任务不存在');
+    }
     const wf = store.getWorkflowState(id);
     if (!wf || wf.waitReason !== 'limit_reached') {
       store.db.exec('COMMIT');
@@ -563,8 +620,9 @@ export function adjustWorkflowLimitsForResume(
         nextCallLimit = null;
       } else {
         const n = Number(body.callLimit);
-        if (!Number.isInteger(n) || n < 1 || n > 100000)
+        if (!Number.isInteger(n) || n < 1 || n > 100000) {
           throw new Error('调用上限必须是 1 到 100000 之间的整数');
+        }
         nextCallLimit = n;
       }
     }
@@ -574,23 +632,27 @@ export function adjustWorkflowLimitsForResume(
         nextSoftTokenLimit = null;
       } else {
         const n = Number(body.softTokenLimit);
-        if (!Number.isInteger(n) || n < 1 || n > 1000000000)
+        if (!Number.isInteger(n) || n < 1 || n > 1000000000) {
           throw new Error('软用量阈值必须是 1 到 1000000000 之间的整数');
+        }
         nextSoftTokenLimit = n;
       }
     }
-    if (!changed)
+    if (!changed) {
       throw new WorkflowConflictError(
         '任务因触发调用或用量上限暂停，请显式调整限额后再继续',
       );
-    if (nextCallLimit !== null && summary.totalCalls >= nextCallLimit)
+    }
+    if (nextCallLimit !== null && summary.totalCalls >= nextCallLimit) {
       throw new WorkflowConflictError(
         `新调用上限必须大于已消耗次数（当前 ${summary.totalCalls}）`,
       );
-    if (nextSoftTokenLimit !== null && totalTokens >= nextSoftTokenLimit)
+    }
+    if (nextSoftTokenLimit !== null && totalTokens >= nextSoftTokenLimit) {
       throw new WorkflowConflictError(
         `新软用量阈值必须大于已消耗用量（当前约 ${totalTokens}）`,
       );
+    }
 
     store.saveWorkflowState(id, {
       ...wf,
@@ -617,7 +679,9 @@ export async function runWorkflowTask(
   signal: AbortSignal,
 ): Promise<void> {
   const task = store.get(id);
-  if (!task) throw new Error('任务不存在');
+  if (!task) {
+    throw new Error('任务不存在');
+  }
   let translator: Translator | undefined;
   let activeStage: WorkflowPhase = 'pre_reading';
   const baseObserver = createCallObserver(store, id);
@@ -626,7 +690,9 @@ export async function runWorkflowTask(
       const currentWf = store.getWorkflowState(id);
       if (currentWf) {
         const lim = isLimitReached(store, id, currentWf);
-        if (lim.reached) throw new LimitReachedError(lim.reason);
+        if (lim.reached) {
+          throw new LimitReachedError(lim.reason);
+        }
       }
       return baseObserver.onStart(event);
     },
@@ -696,14 +762,16 @@ export async function runWorkflowTask(
             response.decisions.length !== candidates.length ||
             new Set(response.decisions.map((d) => d.key)).size !==
               candidates.length
-          )
+          ) {
             throw new Error('EPUB 分类结果不完整，请重试或关闭自动分类');
+          }
           for (const decision of response.decisions) {
             if (
               !candidates.some((c) => c.key === decision.key) ||
               !['skip', 'translate'].includes(decision.action)
-            )
+            ) {
               throw new Error('EPUB 分类结果无效');
+            }
             decisions.set(decision.key, decision.action);
             store.saveDecision(id, decision.key, decision.action);
           }
@@ -719,11 +787,14 @@ export async function runWorkflowTask(
       totalRawChars > 0
         ? units.reduce((n, u) => n + u.text.length, 0) / totalRawChars
         : 0;
-    if (!units.length || coverage < 0.5)
+    if (!units.length || coverage < 0.5) {
       throw new Error(
         '分类后保留的正文不足 50%，为避免遗漏已停止。请关闭自动分类后新建任务',
       );
-    if (task.config.trial) units = units.slice(0, 5);
+    }
+    if (task.config.trial) {
+      units = units.slice(0, 5);
+    }
     store.update(id, { total: units.length });
 
     // 2. Bounded Pre-reading & Sample Preview -> HITL Gate
@@ -781,8 +852,9 @@ export async function runWorkflowTask(
           !parsedPreRead ||
           typeof parsedPreRead !== 'object' ||
           Array.isArray(parsedPreRead)
-        )
+        ) {
           throw new Error('预读阶段返回的策略结构无效，请重试');
+        }
 
         styleGuide = validateStyleGuide(parsedPreRead.styleGuide);
         candidateGlossary = mergeGlossaryRules(
@@ -865,8 +937,12 @@ export async function runWorkflowTask(
             }
             parsedOk = true;
           } catch (err) {
-            if (!(err instanceof MalformedModelOutputError)) throw err;
-            if (sampleTargets.length === 1) throw err;
+            if (!(err instanceof MalformedModelOutputError)) {
+              throw err;
+            }
+            if (sampleTargets.length === 1) {
+              throw err;
+            }
           }
           if (!parsedOk) {
             for (const u of sampleTargets) {
@@ -991,8 +1067,9 @@ export async function runWorkflowTask(
           u.text !== s.source ||
           results.has(s.id) ||
           unitStates.has(s.id)
-        )
+        ) {
           continue;
+        }
         if (s.refused) {
           reusableRefused.push({
             id: s.id,
@@ -1002,8 +1079,9 @@ export async function runWorkflowTask(
           });
           continue;
         }
-        if (!s.translation.trim() || detectRefusal('stop', s.translation))
+        if (!s.translation.trim() || detectRefusal('stop', s.translation)) {
           continue;
+        }
         const qa = validateUnitTranslation({
           source: u.text,
           translation: s.translation,
@@ -1011,7 +1089,9 @@ export async function runWorkflowTask(
           ext: task.ext,
           glossary: wf.approvedPlan!.glossary,
         });
-        if (qa.hardErrors.length > 0) continue;
+        if (qa.hardErrors.length > 0) {
+          continue;
+        }
         reusableTranslated.push({
           id: s.id,
           source: s.source,
@@ -1087,7 +1167,9 @@ export async function runWorkflowTask(
       .context
       ? units
           .filter((u) => {
-            if (!results.has(u.id)) return false;
+            if (!results.has(u.id)) {
+              return false;
+            }
             const st = unitStates.get(u.id);
             return (
               !st ||
@@ -1154,7 +1236,9 @@ export async function runWorkflowTask(
               }
             }
           } catch (err) {
-            if (!(err instanceof MalformedModelOutputError)) throw err;
+            if (!(err instanceof MalformedModelOutputError)) {
+              throw err;
+            }
             if (batch.length === 1) {
               outcomes.set(batch[0].id, {
                 kind: 'error',
@@ -1197,7 +1281,9 @@ export async function runWorkflowTask(
                 }
               }
             } catch (err) {
-              if (!(err instanceof MalformedModelOutputError)) throw err;
+              if (!(err instanceof MalformedModelOutputError)) {
+                throw err;
+              }
               outcomes.set(unit.id, {
                 kind: 'error',
                 reason: safeError(err, [key]),
@@ -1242,7 +1328,9 @@ export async function runWorkflowTask(
           done++;
           if (task.config.context && disposition === 'translated') {
             history.push({ source: unit.text, translation: finalText });
-            if (history.length > 3) history.shift();
+            if (history.length > 3) {
+              history.shift();
+            }
           }
         };
 
@@ -1392,7 +1480,9 @@ export async function runWorkflowTask(
               }
             }
           } catch (err) {
-            if (!(err instanceof MalformedModelOutputError)) throw err;
+            if (!(err instanceof MalformedModelOutputError)) {
+              throw err;
+            }
             repairOutcome = {
               finalText: unit.text,
               disposition: 'source_preserved',

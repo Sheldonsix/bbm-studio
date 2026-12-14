@@ -51,7 +51,9 @@ export function PlanReviewModal({
 
   useEffect(() => {
     const dialog = ref.current;
-    if (!dialog) return;
+    if (!dialog) {
+      return;
+    }
     if (plan) {
       const src =
         plan.workflowState.candidatePlan ?? plan.workflowState.approvedPlan;
@@ -79,7 +81,9 @@ export function PlanReviewModal({
       );
       setApiKey(initialApiKey);
       setError('');
-      if (!dialog.open) dialog.showModal();
+      if (!dialog.open) {
+        dialog.showModal();
+      }
     } else if (dialog.open) {
       dialog.close();
     }
@@ -98,7 +102,9 @@ export function PlanReviewModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!plan) return;
+    if (!plan) {
+      return;
+    }
     setError('');
     setSubmitting(true);
     try {
@@ -158,7 +164,9 @@ export function PlanReviewModal({
       ref={ref}
       onCancel={(e) => {
         e.preventDefault();
-        if (!submitting) onClose();
+        if (!submitting) {
+          onClose();
+        }
       }}
       className={tw('w-[min(760px,94vw)] max-h-[88vh] overflow-y-auto')}
     >

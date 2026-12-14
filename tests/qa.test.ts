@@ -61,7 +61,9 @@ test('workflow QA triggers 1-shot repair, preserves original markers on failure,
   const calls: { purpose: string; prompt: string }[] = [];
   const srv = http.createServer(async (req, res) => {
     const chunks: Buffer[] = [];
-    for await (const c of req) chunks.push(c);
+    for await (const c of req) {
+      chunks.push(c);
+    }
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     const prompt = String(body.messages.at(-1).content);
     if (prompt.includes('EXCERPTS:')) {
@@ -127,16 +129,21 @@ test('workflow QA triggers 1-shot repair, preserves original markers on failure,
       const segments = JSON.parse(prompt.split('INPUT_SEGMENTS:\n').at(-1)!);
       const isTranslating = prompt.includes('Strict Technical');
       const translations = segments.map((s: any) => {
-        if (!isTranslating) return { id: s.id, text: '【样】' + s.text };
-        if (s.text.includes('Aether Core'))
+        if (!isTranslating) {
+          return { id: s.id, text: '【样】' + s.text };
+        }
+        if (s.text.includes('Aether Core')) {
           return { id: s.id, text: '检查乙太内核。' };
-        if (s.text.includes('italic'))
+        }
+        if (s.text.includes('italic')) {
           return { id: s.id, text: '丢失了行内标记' };
-        if (s.text.includes('Sensitive'))
+        }
+        if (s.text.includes('Sensitive')) {
           return {
             id: s.id,
             text: "I'm sorry, but I cannot assist with that request.",
           };
+        }
         return { id: s.id, text: '最后一段正常译文。' };
       });
       const isB2 =
@@ -274,12 +281,21 @@ test('workflow QA triggers 1-shot repair, preserves original markers on failure,
       srv.close(() => r());
     });
     await rm(dir, { recursive: true, force: true });
-    if (prevDir === undefined) delete process.env.BBM_DATA_DIR;
-    else process.env.BBM_DATA_DIR = prevDir;
-    if (prevUser === undefined) delete process.env.BBM_ADMIN_USERNAME;
-    else process.env.BBM_ADMIN_USERNAME = prevUser;
-    if (prevPass === undefined) delete process.env.BBM_ADMIN_PASSWORD;
-    else process.env.BBM_ADMIN_PASSWORD = prevPass;
+    if (prevDir === undefined) {
+      delete process.env.BBM_DATA_DIR;
+    } else {
+      process.env.BBM_DATA_DIR = prevDir;
+    }
+    if (prevUser === undefined) {
+      delete process.env.BBM_ADMIN_USERNAME;
+    } else {
+      process.env.BBM_ADMIN_USERNAME = prevUser;
+    }
+    if (prevPass === undefined) {
+      delete process.env.BBM_ADMIN_PASSWORD;
+    } else {
+      process.env.BBM_ADMIN_PASSWORD = prevPass;
+    }
   }
 });
 
@@ -288,7 +304,9 @@ test('limit_reached before repair pauses without burning repairUsed and runs 1 r
   let repairCalls = 0;
   const srv = http.createServer(async (req, res) => {
     const chunks: Buffer[] = [];
-    for await (const c of req) chunks.push(c);
+    for await (const c of req) {
+      chunks.push(c);
+    }
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     const prompt = String(body.messages.at(-1).content);
     if (prompt.includes('EXCERPTS:')) {
@@ -440,7 +458,9 @@ test('interruption after repair call is initiated persists repairUsed=1 and prev
   let repairCalls = 0;
   const srv = http.createServer(async (req, res) => {
     const chunks: Buffer[] = [];
-    for await (const c of req) chunks.push(c);
+    for await (const c of req) {
+      chunks.push(c);
+    }
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     const prompt = String(body.messages.at(-1).content);
     if (prompt.includes('EXCERPTS:')) {
@@ -575,7 +595,9 @@ test('sample refusal is persisted as skipped_refusal and not reused as translate
   let translateCalls = 0;
   const srv = http.createServer(async (req, res) => {
     const chunks: Buffer[] = [];
-    for await (const c of req) chunks.push(c);
+    for await (const c of req) {
+      chunks.push(c);
+    }
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     const prompt = String(body.messages.at(-1).content);
     if (prompt.includes('EXCERPTS:')) {

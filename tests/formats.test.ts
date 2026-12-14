@@ -173,7 +173,9 @@ test('EPUB rekeys obfuscated fonts when generating a new publication identifier'
   const font = Buffer.from(Array.from({ length: 1600 }, (_, i) => i % 256));
   const scrambled = Buffer.from(font),
     key = createHash('sha1').update(id).digest();
-  for (let i = 0; i < 1040; i++) scrambled[i] ^= key[i % key.length];
+  for (let i = 0; i < 1040; i++) {
+    scrambled[i] ^= key[i % key.length];
+  }
   const encryption =
     '<encryption><EncryptedData><EncryptionMethod Algorithm="http://www.idpf.org/2008/embedding"/><CipherData><CipherReference URI="OPS/font.otf"/></CipherData></EncryptedData></encryption>';
   const doc = parseDocument(
@@ -189,15 +191,22 @@ test('EPUB rekeys obfuscated fonts when generating a new publication identifier'
   assert.notEqual(nextId, id);
   const newKey = createHash('sha1').update(nextId).digest(),
     decrypted = Buffer.from(output['OPS/font.otf']);
-  for (let i = 0; i < 1040; i++) decrypted[i] ^= newKey[i % newKey.length];
+  for (let i = 0; i < 1040; i++) {
+    decrypted[i] ^= newKey[i % newKey.length];
+  }
   assert.deepEqual(decrypted, font);
 });
 
 test('inline marker validation rejects missing, duplicated, invented and reordered tags', () => {
   const source = 'Hello ⟦BBM0⟧world⟦BBM1⟧';
   assertMarkers(source, '你好⟦BBM0⟧世界⟦BBM1⟧');
-  for (const text of ['你好世界', '⟦BBM1⟧世界⟦BBM0⟧', '⟦BBM0⟧世界⟦BBM1⟧⟦BBM2⟧'])
+  for (const text of [
+    '你好世界',
+    '⟦BBM1⟧世界⟦BBM0⟧',
+    '⟦BBM0⟧世界⟦BBM1⟧⟦BBM2⟧',
+  ]) {
     assert.throws(() => assertMarkers(source, text));
+  }
 });
 
 test('EPUB keeps prose translatable when CSS has visibility overrides', () => {

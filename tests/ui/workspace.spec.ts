@@ -104,8 +104,9 @@ test('desktop workflow: configure API, trial, preview, download and continue who
   page.on('console', (message) => {
     if (
       /TWIND_|Content Security Policy|violates.*directive/i.test(message.text())
-    )
+    ) {
       errors.push(message.text());
+    }
   });
   const api = await mockApi();
   try {
@@ -437,8 +438,9 @@ test('HITL plan review modal, source-preserved warning, estimated usage badge an
   page.on('console', (message) => {
     if (
       /TWIND_|Content Security Policy|violates.*directive/i.test(message.text())
-    )
+    ) {
       errors.push(message.text());
+    }
   });
   const now = new Date().toISOString();
   const waitingTask: Task = {

@@ -90,7 +90,9 @@ export function TaskForm({
             onDrop={(event) => {
               event.preventDefault();
               onSetDragging(false);
-              if (!disabled) onChooseFile(event.dataTransfer.files[0]);
+              if (!disabled) {
+                onChooseFile(event.dataTransfer.files[0]);
+              }
             }}
           >
             <input

@@ -8,7 +8,9 @@ process.on('message', async (message: any) => {
     controller.abort();
     return;
   }
-  if (message?.type !== 'start' || busy) return;
+  if (message?.type !== 'start' || busy) {
+    return;
+  }
   busy = true;
   const store = new Store(message.dir);
   try {

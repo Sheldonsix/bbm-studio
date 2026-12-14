@@ -24,7 +24,9 @@ async function startMockProvider(options?: {
   let requests = 0;
   const server = http.createServer(async (req, res) => {
     const chunks: Buffer[] = [];
-    for await (const c of req) chunks.push(c as Buffer);
+    for await (const c of req) {
+      chunks.push(c as Buffer);
+    }
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     const prompt: string =
       body.messages?.find((m: any) => m.role === 'user')?.content || '';
@@ -163,7 +165,9 @@ async function waitForStatus(
       headers,
     });
     const task = res.json().find((t: any) => t.id === id);
-    if (task && targets.includes(task.status)) return task;
+    if (task && targets.includes(task.status)) {
+      return task;
+    }
     await new Promise((r) => setTimeout(r, 80));
   }
   throw new Error(`Timed out waiting for status ${targets.join('/')}`);
@@ -529,7 +533,9 @@ test('workflow resume at sample phase does not repeat pre_read and retries respe
   let calls = 0;
   const srv = http.createServer(async (req, res) => {
     const chunks: Buffer[] = [];
-    for await (const c of req) chunks.push(c);
+    for await (const c of req) {
+      chunks.push(c);
+    }
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     const prompt = String(body.messages.at(-1).content);
     calls++;
@@ -643,7 +649,9 @@ test('duplicate approve on manually paused task is idempotent and does not re-en
   );
   const srv = http.createServer(async (req, res) => {
     const chunks: Buffer[] = [];
-    for await (const c of req) chunks.push(c as Buffer);
+    for await (const c of req) {
+      chunks.push(c as Buffer);
+    }
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     const prompt: string =
       body.messages?.find((m: any) => m.role === 'user')?.content || '';
@@ -680,7 +688,9 @@ test('duplicate approve on manually paused task is idempotent and does not re-en
         await new Promise<void>((r) => {
           releaseTranslate = r;
         });
-        if (res.writableEnded || req.destroyed) return;
+        if (res.writableEnded || req.destroyed) {
+          return;
+        }
       }
       const marker = 'INPUT_SEGMENTS:\n';
       const segs = JSON.parse(

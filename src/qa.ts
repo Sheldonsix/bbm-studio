@@ -39,7 +39,9 @@ function escapeRegExp(s: string): string {
 
 function containsTerm(haystack: string, term: string): boolean {
   const t = term.trim();
-  if (!t) return false;
+  if (!t) {
+    return false;
+  }
   if (
     /^[A-Za-z0-9][A-Za-z0-9 ._-]*[A-Za-z0-9]$/.test(t) ||
     /^[A-Za-z0-9]+$/.test(t)
@@ -82,12 +84,18 @@ export function validateUnitTranslation(params: {
 
   const cjkTarget = isCjkNonInflectedLanguage(targetLanguage);
   for (const entry of glossary) {
-    if (!entry.strict) continue;
+    if (!entry.strict) {
+      continue;
+    }
     const validTargets = entry.translations
       .map((t) => t.trim())
       .filter(Boolean);
-    if (!validTargets.length) continue;
-    if (!containsTerm(source, entry.source)) continue;
+    if (!validTargets.length) {
+      continue;
+    }
+    if (!containsTerm(source, entry.source)) {
+      continue;
+    }
     const matched = validTargets.some((t) => containsTerm(trimmed, t));
     if (!matched) {
       const msg = `锁定术语「${entry.source}」未使用指定译名（${validTargets.join(' / ')}）`;
@@ -122,7 +130,9 @@ export function validateUnitTranslation(params: {
       for (const entry of glossary) {
         stripped = stripped.replaceAll(entry.source, ' ');
         for (const t of entry.translations) {
-          if (t.trim()) stripped = stripped.replaceAll(t, ' ');
+          if (t.trim()) {
+            stripped = stripped.replaceAll(t, ' ');
+          }
         }
       }
       if (/[A-Za-z]{2,}(?:\s+[A-Za-z]{2,}){3,}/.test(stripped)) {

@@ -18,7 +18,9 @@ import type {
 export const ESTIMATOR_VERSION = 'char-v1';
 
 export function estimateTokens(text: string): number {
-  if (!text) return 0;
+  if (!text) {
+    return 0;
+  }
   const cjk = (
     text.match(
       /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]/g,
@@ -41,8 +43,11 @@ export function parseJson(text: string): unknown {
 }
 export function safeError(error: unknown, secrets: string[] = []): string {
   let message = error instanceof Error ? error.message : String(error);
-  for (const secret of secrets)
-    if (secret) message = message.split(secret).join('[已隐藏]');
+  for (const secret of secrets) {
+    if (secret) {
+      message = message.split(secret).join('[已隐藏]');
+    }
+  }
   return message.replace(/(?:sk-|AIza)[\w-]{12,}/g, '[已隐藏]').slice(0, 1200);
 }
 function environment(): NodeJS.ProcessEnv {
@@ -71,7 +76,9 @@ function start(
   }) as ChildProcessWithoutNullStreams;
 }
 async function stop(child: ChildProcessWithoutNullStreams): Promise<void> {
-  if (child.exitCode !== null || child.signalCode !== null) return;
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return;
+  }
   const closed = once(child, 'close').catch(() => {});
   child.stdin.end();
   child.kill('SIGTERM');
@@ -133,37 +140,45 @@ class Rpc extends EventEmitter {
       while ((end = this.buffer.indexOf('\n')) >= 0) {
         const line = this.buffer.slice(0, end).trim();
         this.buffer = this.buffer.slice(end + 1);
-        if (!line) continue;
+        if (!line) {
+          continue;
+        }
         let message: any;
         try {
           message = JSON.parse(line);
         } catch {
           continue;
         }
-        if (!message || typeof message !== 'object') continue;
+        if (!message || typeof message !== 'object') {
+          continue;
+        }
         if (
           message.id !== undefined &&
           (message.result !== undefined || message.error)
         ) {
           const pending = this.pending.get(message.id);
-          if (!pending) continue;
+          if (!pending) {
+            continue;
+          }
           clearTimeout(pending.timer);
           this.pending.delete(message.id);
-          if (message.error)
+          if (message.error) {
             pending.reject(
               new Error(
                 String(message.error.message || JSON.stringify(message.error)),
               ),
             );
-          else pending.resolve(message.result);
+          } else {
+            pending.resolve(message.result);
+          }
         } else if (message.id !== undefined && message.method) {
-          if (message.method === 'session/request_permission')
+          if (message.method === 'session/request_permission') {
             this.write({
               jsonrpc: '2.0',
               id: message.id,
               result: { outcome: { outcome: 'cancelled' } },
             });
-          else
+          } else {
             this.write({
               jsonrpc: '2.0',
               id: message.id,
@@ -172,18 +187,25 @@ class Rpc extends EventEmitter {
                 message: 'Translation client never allows tools or permissions',
               },
             });
-        } else if (message.method) this.emit('notification', message);
+          }
+        } else if (message.method) {
+          this.emit('notification', message);
+        }
       }
     });
     signal.addEventListener('abort', this.onAbort, { once: true });
-    if (signal.aborted) this.onAbort();
+    if (signal.aborted) {
+      this.onAbort();
+    }
   }
   private onAbort = (): void => {
     this.fail(abortError());
     void stop(this.child);
   };
   private fail(error: Error): void {
-    if (this.dead) return;
+    if (this.dead) {
+      return;
+    }
     this.dead = error;
     for (const p of this.pending.values()) {
       clearTimeout(p.timer);
@@ -193,11 +215,14 @@ class Rpc extends EventEmitter {
     this.emit('failure', error);
   }
   write(message: unknown): void {
-    if (!this.dead && this.child.stdin.writable)
+    if (!this.dead && this.child.stdin.writable) {
       this.child.stdin.write(JSON.stringify(message) + '\n');
+    }
   }
   request(method: string, params: unknown = {}, timeout = 60000): Promise<any> {
-    if (this.dead) return Promise.reject(this.dead);
+    if (this.dead) {
+      return Promise.reject(this.dead);
+    }
     const id = ++this.sequence;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -216,11 +241,16 @@ class Rpc extends EventEmitter {
     const promise = new Promise<any>((resolve, reject) => {
       const finish = (error?: Error, message?: any): void => {
         cleanup();
-        if (error) reject(error);
-        else resolve(message);
+        if (error) {
+          reject(error);
+        } else {
+          resolve(message);
+        }
       };
       const listener = (message: any): void => {
-        if (predicate(message)) finish(undefined, message);
+        if (predicate(message)) {
+          finish(undefined, message);
+        }
       };
       const failure = (error: Error): void => finish(error);
       const timer = setTimeout(
@@ -234,7 +264,9 @@ class Rpc extends EventEmitter {
       };
       this.on('notification', listener);
       this.on('failure', failure);
-      if (this.dead) finish(this.dead);
+      if (this.dead) {
+        finish(this.dead);
+      }
     });
     void promise.catch(() => {});
     return { promise, cancel: cleanup };
@@ -303,10 +335,11 @@ async function codex(
   } finally {
     await discovery.close();
   }
-  if (servers.some((name) => !/^[\w-]+$/.test(name)))
+  if (servers.some((name) => !/^[\w-]+$/.test(name))) {
     throw new Error(
       'Codex MCP 服务名称无法安全禁用，请使用仅含字母、数字、下划线或短横线的名称',
     );
+  }
   const flags = [...disabledFeatures];
   let rpc: Rpc;
   while (true) {
@@ -323,7 +356,9 @@ async function codex(
       const unknown = String((error as { stderr?: string }).stderr || '').match(
         /Unknown feature flag: (\S+)/,
       )?.[1];
-      if (!unknown || !flags.includes(unknown)) throw error;
+      if (!unknown || !flags.includes(unknown)) {
+        throw error;
+      }
       flags.splice(flags.indexOf(unknown), 1);
     }
   }
@@ -332,8 +367,9 @@ async function codex(
     if (
       flags.some((flag) => actual.features?.[flag] !== false) ||
       servers.some((name) => actual.mcp_servers?.[name]?.enabled !== false)
-    )
+    ) {
       throw new Error('Codex 未确认工具已禁用，已中止连接');
+    }
     let cursor: string | undefined;
     do {
       const status = await rpc.request(
@@ -342,13 +378,15 @@ async function codex(
       );
       if (
         status.data?.some((item: any) => Object.keys(item.tools || {}).length)
-      )
+      ) {
         throw new Error('Codex 仍暴露 MCP 工具，已中止连接');
+      }
       cursor = status.nextCursor;
     } while (cursor);
     const account = await rpc.request('account/read', { refreshToken: false });
-    if (!account.account)
+    if (!account.account) {
       throw new Error('Codex 尚未登录，请在 Codex 应用中登录后重新检测');
+    }
     let threadId: string | undefined;
     const askDetailed = async (
       prompt: string,
@@ -376,7 +414,9 @@ async function codex(
             ...(config.model ? { model: config.model } : {}),
           });
           threadId = response.thread?.id;
-          if (!threadId) throw new Error('Codex 未返回会话 ID');
+          if (!threadId) {
+            throw new Error('Codex 未返回会话 ID');
+          }
         }
         const completion = rpc.waitFor(
           (message) =>
@@ -390,18 +430,21 @@ async function codex(
           });
           const message = await completion.promise;
           const turn = message.params.turn;
-          if (turn.status !== 'completed')
+          if (turn.status !== 'completed') {
             throw new Error(
               `Codex 翻译失败：${turn.error?.message || turn.status}`,
             );
+          }
           const result = turn.items
             ?.filter((item: any) => item.type === 'agentMessage')
             .map((item: any) => item.text || '')
             .join('\n');
-          if (!result) throw new Error('Codex 没有返回译文');
+          if (!result) {
+            throw new Error('Codex 没有返回译文');
+          }
           const estOut = estimateTokens(result);
           const latencyMs = Date.now() - started;
-          if (callId !== undefined)
+          if (callId !== undefined) {
             observer?.onFinish(callId, {
               status: 'ok',
               latencyMs,
@@ -413,6 +456,7 @@ async function codex(
               finishReason: 'completed',
               errorCode: '',
             });
+          }
           return {
             text: result,
             usage: {
@@ -429,7 +473,7 @@ async function codex(
           completion.cancel();
         }
       } catch (error) {
-        if (callId !== undefined)
+        if (callId !== undefined) {
           observer?.onFinish(callId, {
             status: 'error',
             latencyMs: Date.now() - started,
@@ -439,6 +483,7 @@ async function codex(
             finishReason: '',
             errorCode: safeError(error).slice(0, 120),
           });
+        }
         throw error;
       }
     };
@@ -494,15 +539,17 @@ async function agy(
       clientInfo: { name: 'bbm-studio', version: '0.1.0' },
       clientCapabilities: {},
     });
-    if (initialized.protocolVersion !== 1)
+    if (initialized.protocolVersion !== 1) {
       throw new Error('agy ACP 协议版本不兼容，请更新 agy');
+    }
     const session = await rpc.request('session/new', {
       cwd: dir,
       mcpServers: [],
     });
     const sessionId = session.sessionId;
-    if (!sessionId)
+    if (!sessionId) {
       throw new Error('agy 未返回会话，请在 Antigravity 应用中确认登录');
+    }
     if (config.model) {
       let options = session.configOptions || [];
       const values = (option: any): string[] =>
@@ -522,25 +569,30 @@ async function agy(
           !options.some(
             (o: any) => o.id === option.id && o.currentValue === value,
           )
-        )
+        ) {
           throw new Error('agy 未确认所选模型配置');
+        }
       };
       const selector = options.find(
         (o: any) => o.category === 'model' || o.id === 'model',
       );
-      if (!selector)
+      if (!selector) {
         throw new Error(
           '此 agy 版本无法选择模型，请清空模型栏使用默认值或更新 agy',
         );
+      }
       let model = config.model,
         thought = '';
       if (!values(selector).includes(model)) {
         const match = model.match(/^(.*)-(low|medium|high|extra|xhigh|max)$/);
-        if (!match || !values(selector).includes(match[1]))
+        if (!match || !values(selector).includes(match[1])) {
           throw new Error(`agy 不支持模型 ${model}`);
+        }
         [, model, thought] = match;
       }
-      if (selector.currentValue !== model) await set(selector, model);
+      if (selector.currentValue !== model) {
+        await set(selector, model);
+      }
       if (thought) {
         const selector = options.find(
           (o: any) =>
@@ -548,8 +600,12 @@ async function agy(
         );
         const level =
           selector && values(selector).find((v) => v.toLowerCase() === thought);
-        if (!level) throw new Error('agy 不支持所选思考级别');
-        if (selector.currentValue !== level) await set(selector, level);
+        if (!level) {
+          throw new Error('agy 不支持所选思考级别');
+        }
+        if (selector.currentValue !== level) {
+          await set(selector, level);
+        }
       }
     }
     const askDetailed = async (
@@ -577,7 +633,9 @@ async function agy(
           params.update.content?.type === 'text'
         ) {
           text += params.update.content.text || '';
-          if (text.length > 8 * 1024 * 1024) void rpc.close();
+          if (text.length > 8 * 1024 * 1024) {
+            void rpc.close();
+          }
         }
       };
       rpc.on('notification', listener);
@@ -590,11 +648,12 @@ async function agy(
           },
           600000,
         );
-        if (result.stopReason !== 'end_turn' || !text.trim())
+        if (result.stopReason !== 'end_turn' || !text.trim()) {
           throw new Error(`agy 没有完成翻译：${result.stopReason || '空响应'}`);
+        }
         const estOut = estimateTokens(text);
         const latencyMs = Date.now() - started;
-        if (callId !== undefined)
+        if (callId !== undefined) {
           observer?.onFinish(callId, {
             status: 'ok',
             latencyMs,
@@ -606,6 +665,7 @@ async function agy(
             finishReason: String(result.stopReason || 'end_turn'),
             errorCode: '',
           });
+        }
         return {
           text,
           usage: {
@@ -619,7 +679,7 @@ async function agy(
           model: config.model || 'agy',
         };
       } catch (error) {
-        if (callId !== undefined)
+        if (callId !== undefined) {
           observer?.onFinish(callId, {
             status: 'error',
             latencyMs: Date.now() - started,
@@ -629,6 +689,7 @@ async function agy(
             finishReason: '',
             errorCode: safeError(error).slice(0, 120),
           });
+        }
         throw error;
       } finally {
         rpc.off('notification', listener);
@@ -653,7 +714,9 @@ export async function createTranslator(
   notice: (message: string) => void = () => {},
   observer?: CallObserver,
 ): Promise<Translator> {
-  if (signal.aborted) throw abortError();
+  if (signal.aborted) {
+    throw abortError();
+  }
   if (config.kind === 'openai' || config.kind === 'anthropic') {
     const askDetailed = async (
       prompt: string,
@@ -676,7 +739,9 @@ export async function createTranslator(
         });
         let settled = false;
         const finish = (event: CallFinishEvent): void => {
-          if (settled || callId === undefined) return;
+          if (settled || callId === undefined) {
+            return;
+          }
           settled = true;
           observer?.onFinish(callId, event);
         };
@@ -729,9 +794,12 @@ export async function createTranslator(
                   ? 'timeout'
                   : 'network_error',
             });
-            if (signal.aborted) throw abortError();
-            if (attempt >= 2 || timeout.aborted)
+            if (signal.aborted) {
+              throw abortError();
+            }
+            if (attempt >= 2 || timeout.aborted) {
               throw new Error(`API 连接失败：${safeError(error, [key])}`);
+            }
             notice('连接中断，正在重试…');
             await delay(1000 * 2 ** attempt, undefined, { signal });
             continue;
@@ -791,7 +859,9 @@ export async function createTranslator(
           let size = 0;
           while (true) {
             const chunk = await reader.read();
-            if (chunk.done) break;
+            if (chunk.done) {
+              break;
+            }
             size += chunk.value.length;
             if (size > 8 * 1024 * 1024) {
               await reader.cancel();
@@ -981,7 +1051,9 @@ export async function createTranslator(
     return {
       ask: async (prompt, system, meta) => {
         const res = await askDetailed(prompt, system, meta);
-        if (res.refused) throw new Error('模型触发内容安全策略拒绝翻译');
+        if (res.refused) {
+          throw new Error('模型触发内容安全策略拒绝翻译');
+        }
         return res.text;
       },
       askDetailed,

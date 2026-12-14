@@ -37,21 +37,31 @@ export function App() {
 
   async function load(signal?: AbortSignal): Promise<Bootstrap | undefined> {
     const response = await fetch('/api/bootstrap', { signal });
-    if (response.status === 401) return;
-    if (!response.ok) throw new Error('无法连接本机服务，请确认程序正在运行');
+    if (response.status === 401) {
+      return;
+    }
+    if (!response.ok) {
+      throw new Error('无法连接本机服务，请确认程序正在运行');
+    }
     return response.json();
   }
   useEffect(() => {
     const controller = new AbortController();
     void load(controller.signal)
       .then((data) => {
-        if (!controller.signal.aborted) setBootstrap(data);
+        if (!controller.signal.aborted) {
+          setBootstrap(data);
+        }
       })
       .catch((error) => {
-        if (!controller.signal.aborted) setError(errorMessage(error));
+        if (!controller.signal.aborted) {
+          setError(errorMessage(error));
+        }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       });
     return () => controller.abort();
   }, []);
@@ -71,11 +81,14 @@ export function App() {
           password: data.get('password'),
         }),
       });
-      if (!response.ok)
+      if (!response.ok) {
         throw new Error((await response.json()).error || '登录失败，请重试');
+      }
       form.reset();
       const bootstrap = await load();
-      if (!bootstrap) throw new Error('会话已过期，请重新登录');
+      if (!bootstrap) {
+        throw new Error('会话已过期，请重新登录');
+      }
       setBootstrap(bootstrap);
     } catch (error) {
       setError(errorMessage(error));
@@ -84,8 +97,9 @@ export function App() {
     }
   }
 
-  if (bootstrap)
+  if (bootstrap) {
     return <Workspace bootstrap={bootstrap} onSessionEnd={endSession} />;
+  }
   return (
     <main
       className={tw(
@@ -233,7 +247,9 @@ function Workspace({
         },
       });
       if (!response.ok) {
-        if (response.status === 401) onSessionEnd();
+        if (response.status === 401) {
+          onSessionEnd();
+        }
         let msg = `请求失败（${response.status}）`;
         try {
           msg = (await response.json()).error || msg;
@@ -296,16 +312,22 @@ function Workspace({
   );
 
   useEffect(() => {
-    if (!token || shuttingDown) return;
+    if (!token || shuttingDown) {
+      return;
+    }
     const controller = new AbortController();
     let busy = false;
     const poll = async () => {
-      if (busy) return;
+      if (busy) {
+        return;
+      }
       busy = true;
       try {
         await refresh(controller.signal);
       } catch {
-        if (!controller.signal.aborted) setOffline(true);
+        if (!controller.signal.aborted) {
+          setOffline(true);
+        }
       } finally {
         busy = false;
       }
@@ -329,7 +351,7 @@ function Workspace({
   }
   function changePreset(id: string) {
     const preset = presets.find((p) => p.id === id);
-    if (preset)
+    if (preset) {
       setForm((old) => ({
         ...old,
         preset: id,
@@ -337,9 +359,12 @@ function Workspace({
         protocol: preset.kind,
         model: '',
       }));
+    }
   }
   function chooseFile(next?: File) {
-    if (!next) return;
+    if (!next) {
+      return;
+    }
     if (!/\.(epub|txt|md|markdown|srt)$/i.test(next.name)) {
       setFile(undefined);
       message('请选择 EPUB、TXT、Markdown 或 SRT 文件。', true);
@@ -401,11 +426,12 @@ function Workspace({
       await api('/api/tasks', { method: 'POST', body });
       message('任务已创建。你可以留在这里查看进度，也可以关闭网页。');
       await refresh();
-      if (window.innerWidth < 650)
+      if (window.innerWidth < 650) {
         tasksTitle.current?.scrollIntoView({
           behavior: 'smooth',
           block: 'start',
         });
+      }
     } catch (error) {
       reportSubmitError(errorMessage(error));
     } finally {
@@ -469,8 +495,9 @@ function Workspace({
         '删除这个任务？',
         '任务、续译记录和本机生成的文件将一起删除。你上传前的原始文件不会受到影响。',
       ))
-    )
+    ) {
       return;
+    }
     setPending((old) => new Set(old).add(task.id));
     try {
       if (command === 'download') {
@@ -588,8 +615,9 @@ function Workspace({
         '退出 BBM Studio？',
         '正在运行的翻译会停止并保留进度。下次打开程序后可以继续。',
       ))
-    )
+    ) {
       return;
+    }
     try {
       await api('/api/shutdown', { method: 'POST', body: '{}' });
       setShuttingDown(true);
@@ -811,7 +839,9 @@ function Workspace({
             onChooseFile={chooseFile}
             onClearFile={() => {
               setFile(undefined);
-              if (fileInput.current) fileInput.current.value = '';
+              if (fileInput.current) {
+                fileInput.current.value = '';
+              }
               setSubmitError('');
               fileInput.current?.focus();
             }}
@@ -845,9 +875,13 @@ function Workspace({
       <PlanReviewModal
         plan={activePlan}
         initialApiKey={(() => {
-          if (!activePlan) return '';
+          if (!activePlan) {
+            return '';
+          }
           const tp = activePlan.task.provider;
-          if (!['openai', 'anthropic'].includes(tp.kind)) return '';
+          if (!['openai', 'anthropic'].includes(tp.kind)) {
+            return '';
+          }
           const cur = provider();
           const norm = (kind: string, u: string) =>
             u

@@ -13,9 +13,13 @@ export function ReportModal({
 
   useEffect(() => {
     const dialog = ref.current;
-    if (!dialog) return;
+    if (!dialog) {
+      return;
+    }
     if (report) {
-      if (!dialog.open) dialog.showModal();
+      if (!dialog.open) {
+        dialog.showModal();
+      }
     } else if (dialog.open) {
       dialog.close();
     }
