@@ -359,6 +359,7 @@ export async function buildServer(options: {
           language: task.config.language,
           provider: task.config.provider,
           workflow: Boolean(task.config.workflow),
+          chapterReview: Boolean(task.config.chapterReview),
         },
       };
     },
@@ -416,6 +417,7 @@ export async function buildServer(options: {
       const unitStatesMap = store.unitStates(task.id);
       const results = store.results(task.id);
       const wf = store.getWorkflowState(task.id) ?? null;
+      const chapterReviews = store.listChapterReviews(task.id);
 
       let totalChars = 0;
       let translatedChars = 0;
@@ -481,6 +483,7 @@ export async function buildServer(options: {
           provider: task.config.provider,
           language: task.config.language,
           workflow: Boolean(task.config.workflow),
+          chapterReview: Boolean(task.config.chapterReview),
         },
         coverage: {
           translatedChars,
@@ -506,6 +509,26 @@ export async function buildServer(options: {
         })),
         callSummary,
         modelCalls,
+        chapterReviews,
+        chapterReviewSummary: {
+          reviewedChapters: chapterReviews.filter((c) => c.status === 'ok')
+            .length,
+          partialChapters: chapterReviews.filter((c) => c.status === 'partial')
+            .length,
+          skippedChapters: chapterReviews.filter((c) => c.status === 'skipped')
+            .length,
+          failedChapters: chapterReviews.filter((c) => c.status === 'failed')
+            .length,
+          fixesApplied: chapterReviews.reduce((n, c) => n + c.fixesApplied, 0),
+          fixesRejected: chapterReviews.reduce(
+            (n, c) => n + c.fixesRejected,
+            0,
+          ),
+          newTermsCount: chapterReviews.reduce(
+            (n, c) => n + c.newTerms.length,
+            0,
+          ),
+        },
         workflowState: wf
           ? {
               phase: wf.phase,

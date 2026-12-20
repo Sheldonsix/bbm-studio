@@ -447,7 +447,11 @@ test('HITL plan review modal, source-preserved warning, estimated usage badge an
     id: 'wf-ui-1',
     name: 'chronicle.md',
     ext: '.md',
-    config: { ...baseConfig('http://127.0.0.1:9999/v1'), workflow: true },
+    config: {
+      ...baseConfig('http://127.0.0.1:9999/v1'),
+      workflow: true,
+      chapterReview: true,
+    },
     status: 'waiting_for_user',
     stage: '等待确认翻译策略与样章',
     done: 0,
@@ -559,6 +563,7 @@ test('HITL plan review modal, source-preserved warning, estimated usage badge an
           provider: completedTask.config.provider,
           language: 'Simplified Chinese',
           workflow: true,
+          chapterReview: true,
         },
         coverage: {
           translatedChars: 120,
@@ -581,6 +586,31 @@ test('HITL plan review modal, source-preserved warning, estimated usage badge an
         ],
         warningUnits: [],
         callSummary: completedTask.callSummary,
+        chapterReviews: [
+          {
+            task: 'wf-ui-1',
+            chapterKey: 'ch-1',
+            chapterLabel: 'Chapter 1',
+            status: 'ok',
+            summary: '第一章介绍了以太核心。',
+            newTerms: [
+              { source: 'Harbor', translations: ['港口'], strict: false },
+            ],
+            fixesApplied: 1,
+            fixesRejected: 0,
+            issues: [{ unitId: 'b0', reason: '修正术语', applied: true }],
+            updatedAt: now,
+          },
+        ],
+        chapterReviewSummary: {
+          reviewedChapters: 1,
+          partialChapters: 0,
+          skippedChapters: 0,
+          failedChapters: 0,
+          fixesApplied: 1,
+          fixesRejected: 0,
+          newTermsCount: 1,
+        },
         workflowState: null,
       },
     }),
@@ -588,6 +618,11 @@ test('HITL plan review modal, source-preserved warning, estimated usage badge an
 
   await page.setViewportSize({ width: 1440, height: 1100 });
   await page.goto(url);
+  await page.getByTestId('advanced').locator('summary').click();
+  await expect(page.locator('#chapter-review')).toHaveCount(0);
+  await page.locator('#workflow').check();
+  await expect(page.locator('#chapter-review')).toBeVisible();
+  await expect(page.getByTestId('task-card')).toContainText('章末审校');
   await expect(
     page.locator('[data-testid=task-status][data-status=waiting_for_user]'),
   ).toHaveText('待确认');
@@ -616,6 +651,15 @@ test('HITL plan review modal, source-preserved warning, estimated usage badge an
   );
   await expect(page.getByTestId('preserved-unit-item')).toContainText(
     'SKIPPED_REFUSAL',
+  );
+  await expect(page.getByTestId('chapter-review-item')).toContainText(
+    '第一章介绍了以太核心。',
+  );
+  await expect(page.getByTestId('chapter-review-item')).toContainText(
+    'Harbor = 港口',
+  );
+  await expect(page.getByTestId('chapter-review-item')).toContainText(
+    '修正术语',
   );
   expect(
     await page.evaluate(

@@ -15,6 +15,7 @@ export interface RunConfig {
   prompt: string;
   glossary: string;
   workflow?: boolean;
+  chapterReview?: boolean;
   callLimit?: number;
   softTokenLimit?: number;
 }
@@ -46,7 +47,13 @@ export type WorkflowPhase =
 export type WaitReason = '' | 'plan_review' | 'limit_reached';
 export type UsageSource = 'reported' | 'partial' | 'estimated' | 'unknown';
 export type CallPurpose =
-  'classify' | 'pre_read' | 'sample' | 'translate' | 'repair' | 'test';
+  | 'classify'
+  | 'pre_read'
+  | 'sample'
+  | 'translate'
+  | 'repair'
+  | 'chapter_review'
+  | 'test';
 export type CallStatus = 'pending' | 'ok' | 'error' | 'unknown';
 export type UnitDisposition =
   'translated' | 'source_preserved' | 'skipped_refusal';
@@ -162,6 +169,30 @@ export interface WorkflowStateRecord {
   reuseFingerprint: string;
   callLimit: number | null;
   softTokenLimit: number | null;
+  updatedAt: string;
+}
+export type ChapterReviewStatus = 'ok' | 'partial' | 'skipped' | 'failed';
+export interface ChapterReviewIssue {
+  unitId: string;
+  reason: string;
+  applied: boolean;
+}
+export interface ChapterWindowSummary {
+  firstUnitId: string;
+  summary: string;
+}
+export interface ChapterReviewRecord {
+  task: string;
+  chapterKey: string;
+  chapterLabel: string;
+  status: ChapterReviewStatus;
+  summary: string;
+  windowSummaries?: ChapterWindowSummary[];
+  newTerms: GlossaryRule[];
+  fixesApplied: number;
+  fixesRejected: number;
+  issues: ChapterReviewIssue[];
+  reviewedUnitIds?: string[];
   updatedAt: string;
 }
 export interface UnitStateRecord {

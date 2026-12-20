@@ -383,6 +383,26 @@ export function TaskForm({
               </label>
               {form.workflow && (
                 <div className={tw('mb-3')}>
+                  <label
+                    className={tw(
+                      'my-3 flex cursor-pointer items-start gap-[9px] text-[12px] font-normal [&_input]:mt-[3px] [&_input]:h-[14px] [&_input]:min-h-0 [&_input]:w-[14px] [&_input]:shrink-0 [&_input]:p-0 [&_input]:accent-green [&_small]:mt-[2px] [&_small]:block [&_small]:text-[12px] [&_small]:text-muted',
+                    )}
+                  >
+                    <input
+                      id="chapter-review"
+                      type="checkbox"
+                      checked={form.chapterReview}
+                      onChange={(event) =>
+                        onUpdate('chapterReview', event.target.checked)
+                      }
+                    />
+                    <span>
+                      章末 LLM 审校（全自动修订）
+                      <small>
+                        每章译完后检查漏译、误译与跨章术语，通过本地校验后自动修订并沉淀摘要给下一章（试译模式自动跳过）。
+                      </small>
+                    </span>
+                  </label>
                   <label htmlFor="call-limit">
                     模型调用上限{' '}
                     <span

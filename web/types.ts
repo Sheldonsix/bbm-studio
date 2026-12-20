@@ -1,5 +1,6 @@
 import type {
   CallSummary,
+  ChapterReviewRecord,
   GlossaryRule,
   RunConfig,
   StyleGuide,
@@ -38,6 +39,7 @@ export interface FormState {
   classify: boolean;
   context: boolean;
   workflow: boolean;
+  chapterReview: boolean;
   callLimit: string;
   glossary: string;
   prompt: string;
@@ -51,6 +53,8 @@ export interface PlanResponse {
     stage: string;
     provider: RunConfig['provider'];
     language: string;
+    workflow?: boolean;
+    chapterReview?: boolean;
   };
   workflowState: {
     phase: WorkflowPhase;
@@ -77,6 +81,7 @@ export interface ReportResponse {
     provider: RunConfig['provider'];
     language: string;
     workflow: boolean;
+    chapterReview?: boolean;
   };
   coverage: {
     translatedChars: number;
@@ -101,6 +106,16 @@ export interface ReportResponse {
     warnings: string[];
   }[];
   callSummary: CallSummary;
+  chapterReviews?: ChapterReviewRecord[];
+  chapterReviewSummary?: {
+    reviewedChapters: number;
+    partialChapters?: number;
+    skippedChapters: number;
+    failedChapters: number;
+    fixesApplied: number;
+    fixesRejected: number;
+    newTermsCount: number;
+  };
   workflowState: {
     phase: WorkflowPhase;
     waitReason: WaitReason;
@@ -139,6 +154,7 @@ export const defaults: FormState = {
   classify: true,
   context: true,
   workflow: false,
+  chapterReview: false,
   callLimit: '',
   glossary: '',
   prompt: '',

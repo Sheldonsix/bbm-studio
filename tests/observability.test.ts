@@ -80,8 +80,22 @@ test('SQLite v1 migrates transactionally to v2 while preserving legacy data and 
       assert.equal(calls[0].usageSource, 'unknown');
       assert.equal(calls[0].errorCode, 'interrupted');
 
+      store.saveChapterReview('legacy-1', {
+        chapterKey: 'ch-1',
+        chapterLabel: 'Chapter 1',
+        status: 'ok',
+        summary: '第一章摘要',
+        newTerms: [
+          { source: 'Windmill', translations: ['风车'], strict: false },
+        ],
+        issues: [{ unitId: 'u1', reason: '修正用词', applied: true }],
+        fixesApplied: 1,
+        fixesRejected: 0,
+      });
+      assert.equal(store.listChapterReviews('legacy-1').length, 1);
       store.remove('legacy-1');
       assert.equal(store.listModelCalls('legacy-1').length, 0);
+      assert.equal(store.listChapterReviews('legacy-1').length, 0);
     } finally {
       store.close();
     }
@@ -261,5 +275,115 @@ test('askDetailed exposes refusal finishReason without losing usage accounting',
     assert.equal(result.usage.inputTokens, 20);
   } finally {
     await new Promise<void>((r) => server.close(() => r()));
+  }
+});
+
+test('SQLite v2 migrates transactionally to v3 while preserving workflow state and supporting chapter_reviews', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'bbm-v2-'));
+  try {
+    const db = new DatabaseSync(path.join(dir, 'studio.sqlite'));
+    db.exec(`
+      CREATE TABLE tasks (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, ext TEXT NOT NULL, config TEXT NOT NULL,
+        status TEXT NOT NULL, stage TEXT NOT NULL, total INTEGER NOT NULL DEFAULT 0,
+        done INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '',
+        warnings TEXT NOT NULL DEFAULT '[]', hasOutput INTEGER NOT NULL DEFAULT 0,
+        createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL
+      );
+      CREATE TABLE results (task TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, unit TEXT NOT NULL, source TEXT NOT NULL, translation TEXT NOT NULL, PRIMARY KEY(task, unit));
+      CREATE TABLE decisions (task TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, signature TEXT NOT NULL, action TEXT NOT NULL, PRIMARY KEY(task, signature));
+      CREATE TABLE settings (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL);
+      CREATE TABLE workflow_state (
+        task TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+        phase TEXT NOT NULL DEFAULT 'pre_reading',
+        wait_reason TEXT NOT NULL DEFAULT '',
+        resume_stage TEXT NOT NULL DEFAULT 'pre_reading',
+        plan_version INTEGER NOT NULL DEFAULT 0,
+        candidate_plan_json TEXT,
+        approved_plan_json TEXT,
+        reuse_fingerprint TEXT NOT NULL DEFAULT '',
+        call_limit INTEGER,
+        soft_token_limit INTEGER,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE model_calls (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        task TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        unit TEXT NOT NULL DEFAULT '',
+        purpose TEXT NOT NULL,
+        attempt INTEGER NOT NULL DEFAULT 1,
+        provider TEXT NOT NULL,
+        model TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL,
+        latency_ms INTEGER NOT NULL DEFAULT 0,
+        input_tokens INTEGER,
+        output_tokens INTEGER,
+        usage_source TEXT NOT NULL DEFAULT 'unknown',
+        estimator_version TEXT NOT NULL DEFAULT '',
+        finish_reason TEXT NOT NULL DEFAULT '',
+        error_code TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE unit_states (
+        task TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        unit TEXT NOT NULL,
+        disposition TEXT NOT NULL DEFAULT 'translated',
+        repair_used INTEGER NOT NULL DEFAULT 0,
+        reason TEXT NOT NULL DEFAULT '',
+        warnings_json TEXT NOT NULL DEFAULT '[]',
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY(task, unit)
+      );
+      PRAGMA user_version = 2;
+    `);
+    const now = new Date().toISOString();
+    db.prepare(
+      'INSERT INTO tasks(id,name,ext,config,status,stage,createdAt,updatedAt) VALUES(?,?,?,?,?,?,?,?)',
+    ).run(
+      'v2-task',
+      'novel.md',
+      '.md',
+      JSON.stringify({
+        ...baseConfig('http://127.0.0.1:1/v1'),
+        workflow: true,
+        chapterReview: true,
+      }),
+      'paused',
+      '已停止',
+      now,
+      now,
+    );
+    db.prepare(
+      'INSERT INTO workflow_state(task,phase,wait_reason,resume_stage,plan_version,updated_at) VALUES(?,?,?,?,?,?)',
+    ).run('v2-task', 'translating', '', 'translating', 1, now);
+    db.close();
+
+    const store = new Store(dir);
+    try {
+      assert.equal(store.get('v2-task')?.name, 'novel.md');
+      assert.equal(store.getWorkflowState('v2-task')?.phase, 'translating');
+      store.saveChapterReview('v2-task', {
+        chapterKey: 'ch-1',
+        chapterLabel: '第一章',
+        status: 'partial',
+        summary: '窗口一摘要',
+        newTerms: [{ source: 'Harbor', translations: ['港口'], strict: false }],
+        issues: [{ unitId: 'u1', reason: '修正译名', applied: true }],
+        fixesApplied: 1,
+        fixesRejected: 0,
+        reviewedUnitIds: ['u1', 'u2'],
+      });
+      const reviews = store.listChapterReviews('v2-task');
+      assert.equal(reviews.length, 1);
+      assert.equal(reviews[0].status, 'partial');
+      assert.deepEqual(reviews[0].reviewedUnitIds, ['u1', 'u2']);
+      store.remove('v2-task');
+      assert.equal(store.listChapterReviews('v2-task').length, 0);
+    } finally {
+      store.close();
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });

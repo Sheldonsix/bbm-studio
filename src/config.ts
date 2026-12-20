@@ -148,6 +148,7 @@ export function runConfig(input: unknown): RunConfig {
     '软用量阈值',
     1000000000,
   );
+  const workflow = flag(p.workflow, false);
   return {
     provider: providerConfig(p.provider),
     language,
@@ -157,7 +158,8 @@ export function runConfig(input: unknown): RunConfig {
     context: flag(p.context, true),
     prompt: text(p.prompt, '风格要求', 8000),
     glossary: text(p.glossary, '术语表', 16000),
-    workflow: flag(p.workflow, false),
+    workflow,
+    chapterReview: workflow && flag(p.chapterReview, false),
     ...(callLimit !== undefined ? { callLimit } : {}),
     ...(softTokenLimit !== undefined ? { softTokenLimit } : {}),
   };

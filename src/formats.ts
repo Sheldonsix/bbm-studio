@@ -240,6 +240,7 @@ function srtDocument(source: string): Document {
 }
 
 interface MdNode {
+  depth?: number;
   type: string;
   children?: MdNode[];
   position?: {
@@ -332,6 +333,9 @@ function markdownDocument(source: string): Document {
           masked.text,
           String(start),
           `第 ${node.position?.start.line} 行`,
+          node.type === 'heading' && (node.depth ?? 1) <= 2
+            ? 'heading'
+            : undefined,
         ),
         restore: masked.restore,
         type: node.type,

@@ -20,6 +20,7 @@ export function translationPrompt(
   units: Unit[],
   config: RunConfig,
   history: { source: string; translation: string }[],
+  chapterSummary?: string,
 ): string {
   const context = history.slice(-2).map((pair) => ({
     source: pair.source.slice(-1000),
@@ -30,6 +31,10 @@ export function translationPrompt(
     config.prompt ? `Style instructions: ${config.prompt}` : '',
     config.glossary
       ? `Terminology (source = translation):\n${config.glossary}`
+      : '',
+    chapterSummary?.trim()
+      ? `Previous chapter summary, for context only (do not translate it):
+${chapterSummary.trim()}`
       : '',
     context.length
       ? `Recent context, for reference only (do not translate it again):\n${JSON.stringify(context)}`

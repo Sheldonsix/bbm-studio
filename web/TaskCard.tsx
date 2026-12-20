@@ -105,6 +105,11 @@ export function TaskCard({
             {task.config.bilingual ? '双语' : '仅译文'}
             {task.config.trial ? ' · 试译' : ''}
             {task.config.workflow ? ' · 策略工作流' : ''}
+            {task.config.workflow &&
+            task.config.chapterReview &&
+            !task.config.trial
+              ? ' · 章末审校'
+              : ''}
             <div className={tw('mt-1 [overflow-wrap:anywhere]')}>
               模型：{task.config.provider.model || '程序默认模型'}
               {['openai', 'anthropic'].includes(task.config.provider.kind) && (

@@ -228,6 +228,7 @@ function Workspace({
       glossary: form.glossary,
       prompt: form.prompt,
       workflow: form.workflow,
+      chapterReview: Boolean(form.workflow && form.chapterReview),
       ...(form.workflow && parsedCallLimit && Number.isInteger(parsedCallLimit)
         ? { callLimit: parsedCallLimit }
         : {}),
@@ -288,6 +289,7 @@ function Workspace({
             classify: saved.classify,
             context: saved.context,
             workflow: Boolean(saved.workflow),
+            chapterReview: Boolean(saved.chapterReview),
             callLimit: saved.callLimit ? String(saved.callLimit) : '',
             glossary: saved.glossary,
             prompt: saved.prompt,

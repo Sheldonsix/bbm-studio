@@ -181,6 +181,65 @@ export function ReportModal({
         </div>
       )}
 
+      {report.chapterReviews && report.chapterReviews.length > 0 && (
+        <div className={tw('mt-4')}>
+          <h3 className={tw('m-0 mb-2 text-sm font-semibold')}>
+            章末 LLM 审校
+            {report.chapterReviewSummary
+              ? `（已审校 ${report.chapterReviewSummary.reviewedChapters} 章${(report.chapterReviewSummary.partialChapters ?? 0) > 0 ? `，进行中 ${report.chapterReviewSummary.partialChapters} 章` : ''}${report.chapterReviewSummary.skippedChapters > 0 ? `，跳过 ${report.chapterReviewSummary.skippedChapters} 章` : ''}${report.chapterReviewSummary.failedChapters > 0 ? `，失败 ${report.chapterReviewSummary.failedChapters} 章` : ''}，采纳修订 ${report.chapterReviewSummary.fixesApplied} 处${report.chapterReviewSummary.fixesRejected > 0 ? `，拦截 ${report.chapterReviewSummary.fixesRejected} 处` : ''}${report.chapterReviewSummary.newTermsCount > 0 ? `，新沉淀术语 ${report.chapterReviewSummary.newTermsCount} 条` : ''}）`
+              : ''}
+          </h3>
+          <div className={tw('space-y-2')}>
+            {report.chapterReviews.map((ch) => {
+              const fixDetail = `采纳 ${ch.fixesApplied}${ch.fixesRejected > 0 ? `，拦截 ${ch.fixesRejected}` : ''}`;
+              const hasFixes = ch.fixesApplied > 0 || ch.fixesRejected > 0;
+              return (
+                <div
+                  key={ch.chapterKey}
+                  data-testid="chapter-review-item"
+                  className={tw(
+                    'rounded-lg border border-line bg-[#fafbf6] p-3 text-[12px]',
+                  )}
+                >
+                  <div className={tw('font-semibold')}>
+                    {ch.chapterLabel || ch.chapterKey} ·{' '}
+                    {ch.status === 'ok'
+                      ? `已审校（${fixDetail}）`
+                      : ch.status === 'partial'
+                        ? `部分已审校（待继续，${fixDetail}）`
+                        : ch.status === 'skipped'
+                          ? '已跳过（字数过短或无可审校片段）'
+                          : `审校失败（已降级跳过${hasFixes ? `，${fixDetail}` : ''}）`}
+                  </div>
+                  {ch.summary && (
+                    <div className={tw('mt-1 text-muted')}>{ch.summary}</div>
+                  )}
+                  {ch.newTerms.length > 0 && (
+                    <div className={tw('mt-1 text-muted')}>
+                      新沉淀术语：
+                      {ch.newTerms
+                        .map(
+                          (t) => `${t.source} = ${t.translations.join(' / ')}`,
+                        )
+                        .join('；')}
+                    </div>
+                  )}
+                  {ch.issues.length > 0 && (
+                    <div className={tw('mt-1 space-y-1')}>
+                      {ch.issues.map((issue, idx) => (
+                        <div key={`${issue.unitId}-${idx}`}>
+                          片段 {issue.unitId}：{issue.reason}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div className={tw('mt-5 flex justify-end')}>
         <button
           type="button"

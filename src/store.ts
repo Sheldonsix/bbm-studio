@@ -5,6 +5,11 @@ import type {
   CallFinishEvent,
   CallStartEvent,
   CallSummary,
+  ChapterReviewIssue,
+  ChapterReviewRecord,
+  ChapterReviewStatus,
+  ChapterWindowSummary,
+  GlossaryRule,
   ModelCallRecord,
   RunConfig,
   Task,
@@ -16,7 +21,7 @@ import type {
   WorkflowStateRecord,
 } from './types.js';
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 export class Store {
   db: DatabaseSync;
@@ -98,6 +103,24 @@ export class Store {
             warnings_json TEXT NOT NULL DEFAULT '[]',
             updated_at TEXT NOT NULL,
             PRIMARY KEY(task, unit)
+          );`);
+        }
+
+        if (version.user_version < 3) {
+          this.db.exec(`CREATE TABLE IF NOT EXISTS chapter_reviews (
+            task TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+            chapter_key TEXT NOT NULL,
+            chapter_label TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'ok',
+            summary TEXT NOT NULL DEFAULT '',
+            window_summaries_json TEXT NOT NULL DEFAULT '[]',
+            new_terms_json TEXT NOT NULL DEFAULT '[]',
+            issues_json TEXT NOT NULL DEFAULT '[]',
+            fixes_applied INTEGER NOT NULL DEFAULT 0,
+            fixes_rejected INTEGER NOT NULL DEFAULT 0,
+            reviewed_unit_ids_json TEXT NOT NULL DEFAULT '[]',
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY(task, chapter_key)
           );`);
         }
         this.db.exec(`PRAGMA user_version=${SCHEMA_VERSION};`);
@@ -505,6 +528,85 @@ export class Store {
         state.repairUsed,
         state.reason || '',
         JSON.stringify(state.warnings || []),
+        now,
+      );
+  }
+
+  listChapterReviews(task: string): ChapterReviewRecord[] {
+    const rows = this.db
+      .prepare(
+        'SELECT task, chapter_key, chapter_label, status, summary, window_summaries_json, new_terms_json, issues_json, fixes_applied, fixes_rejected, reviewed_unit_ids_json, updated_at FROM chapter_reviews WHERE task=? ORDER BY rowid ASC',
+      )
+      .all(task) as any[];
+    return rows.map((row) => ({
+      task: row.task,
+      chapterKey: row.chapter_key,
+      chapterLabel: row.chapter_label,
+      status: row.status as ChapterReviewStatus,
+      summary: row.summary,
+      windowSummaries: (
+        JSON.parse(row.window_summaries_json || '[]') as unknown[]
+      ).filter(
+        (x): x is ChapterWindowSummary =>
+          Boolean(x) &&
+          typeof x === 'object' &&
+          typeof (x as any).firstUnitId === 'string' &&
+          typeof (x as any).summary === 'string',
+      ),
+      newTerms: JSON.parse(row.new_terms_json || '[]') as GlossaryRule[],
+      issues: JSON.parse(row.issues_json || '[]') as ChapterReviewIssue[],
+      fixesApplied: Number(row.fixes_applied || 0),
+      fixesRejected: Number(row.fixes_rejected || 0),
+      reviewedUnitIds: (
+        JSON.parse(row.reviewed_unit_ids_json || '[]') as unknown[]
+      ).filter((x): x is string => typeof x === 'string'),
+      updatedAt: row.updated_at,
+    }));
+  }
+  saveChapterReview(
+    task: string,
+    record: {
+      chapterKey: string;
+      chapterLabel: string;
+      status: ChapterReviewStatus;
+      summary?: string;
+      windowSummaries?: ChapterWindowSummary[];
+      newTerms?: GlossaryRule[];
+      issues?: ChapterReviewIssue[];
+      fixesApplied?: number;
+      fixesRejected?: number;
+      reviewedUnitIds?: string[];
+    },
+  ): void {
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO chapter_reviews(task, chapter_key, chapter_label, status, summary, window_summaries_json, new_terms_json, issues_json, fixes_applied, fixes_rejected, reviewed_unit_ids_json, updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(task, chapter_key) DO UPDATE SET
+          chapter_label=excluded.chapter_label,
+          status=excluded.status,
+          summary=excluded.summary,
+          window_summaries_json=excluded.window_summaries_json,
+          new_terms_json=excluded.new_terms_json,
+          issues_json=excluded.issues_json,
+          fixes_applied=excluded.fixes_applied,
+          fixes_rejected=excluded.fixes_rejected,
+          reviewed_unit_ids_json=excluded.reviewed_unit_ids_json,
+          updated_at=excluded.updated_at`,
+      )
+      .run(
+        task,
+        record.chapterKey,
+        record.chapterLabel || '',
+        record.status,
+        record.summary || '',
+        JSON.stringify(record.windowSummaries || []),
+        JSON.stringify(record.newTerms || []),
+        JSON.stringify(record.issues || []),
+        record.fixesApplied ?? 0,
+        record.fixesRejected ?? 0,
+        JSON.stringify(record.reviewedUnitIds || []),
         now,
       );
   }

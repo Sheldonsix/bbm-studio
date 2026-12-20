@@ -4,6 +4,7 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { Store } from '../src/store.js';
 import { buildServer } from '../src/server.js';
+import { runConfig } from '../src/config.js';
 import {
   authenticate,
   baseConfig,
@@ -617,5 +618,94 @@ test('trial previews include five complete excerpts while full-task previews sta
   } finally {
     store.close();
     await temp.cleanup();
+  }
+});
+
+test('runConfig normalizes chapterReview off when workflow is disabled, and report/full endpoints preserve chapterReview', async () => {
+  const normalized = runConfig({
+    ...baseConfig(),
+    workflow: false,
+    chapterReview: true,
+  });
+  assert.equal(normalized.workflow, false);
+  assert.equal(normalized.chapterReview, false);
+
+  const server = await instance();
+  const store = new Store(server.dir);
+  try {
+    const id = randomUUID();
+    const cfg = {
+      ...baseConfig('http://127.0.0.1:9/v1'),
+      workflow: true,
+      chapterReview: true,
+      trial: true,
+    };
+    store.create(id, 'book.md', '.md', cfg);
+    await mkdir(store.taskDir(id), { recursive: true });
+    await writeFile(store.sourcePath(id), '# Chapter 1\n\nHello world.');
+    store.update(id, {
+      status: 'completed',
+      hasOutput: true,
+      total: 1,
+      done: 1,
+    });
+    store.saveChapterReview(id, {
+      chapterKey: 'ch-1',
+      chapterLabel: 'Chapter 1',
+      status: 'ok',
+      summary: '第一章摘要',
+      newTerms: [{ source: 'Harbor', translations: ['港口'], strict: false }],
+      issues: [{ unitId: 'u1', reason: '修正译法', applied: true }],
+      fixesApplied: 1,
+      fixesRejected: 0,
+      reviewedUnitIds: ['u1'],
+    });
+    store.saveChapterReview(id, {
+      chapterKey: 'ch-2',
+      chapterLabel: 'Chapter 2',
+      status: 'partial',
+      summary: '第二章窗口一',
+      fixesApplied: 0,
+      fixesRejected: 1,
+      reviewedUnitIds: ['u2'],
+    });
+
+    const reportRes = await server.app.inject({
+      url: `/api/tasks/${id}/report`,
+      headers: server.headers,
+    });
+    assert.equal(reportRes.statusCode, 200);
+    const report = reportRes.json();
+    assert.equal(report.task.chapterReview, true);
+    assert.equal(report.chapterReviews.length, 2);
+    assert.deepEqual(report.chapterReviewSummary, {
+      reviewedChapters: 1,
+      partialChapters: 1,
+      skippedChapters: 0,
+      failedChapters: 0,
+      fixesApplied: 1,
+      fixesRejected: 1,
+      newTermsCount: 1,
+    });
+
+    const fullRes = await server.app.inject({
+      method: 'POST',
+      url: `/api/tasks/${id}/full`,
+      headers: server.headers,
+      payload: { apiKey: '' },
+    });
+    assert.equal(fullRes.statusCode, 200);
+    const fullTask = fullRes.json();
+    assert.equal(fullTask.config.trial, false);
+    assert.equal(fullTask.config.workflow, true);
+    assert.equal(fullTask.config.chapterReview, true);
+    await server.app.inject({
+      method: 'POST',
+      url: `/api/tasks/${fullTask.id}/stop`,
+      headers: server.headers,
+    });
+  } finally {
+    store.close();
+    await server.close();
   }
 });
